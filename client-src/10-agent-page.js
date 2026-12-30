@@ -470,13 +470,14 @@ function AgentManagerPage() {
       h(Tabs, {
         value: tab, onChange: setTab,
         items: [
-          { value: 'agents', label: 'Agent 角色库 (' + agents.length + ')' },
+          { value: 'agents', label: 'Agent 角色库', count: agents.length },
           { value: 'shared', label: '公共共享上下文层' },
         ],
       }),
       h('div', { className: 'wfo-spacer' }),
-      notice ? h(Notice, { notice: notice }) : null,
-      tab === 'agents' ? h(Btn, { icon: 'plus', onClick: createAgent }, '新建 Agent') : null),
+      h('div', { className: 'wfo-topbar-actions' },
+        notice ? h(Notice, { notice: notice, className: 'wfo-notice-floating' }) : null,
+        tab === 'agents' ? h(Btn, { icon: 'plus', onClick: createAgent }, '新建 Agent') : null)),
     loading
       ? h('div', { className: 'wfo-scroll' }, h(Empty, null, '加载中…'))
       : tab === 'agents'

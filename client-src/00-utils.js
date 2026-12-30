@@ -146,14 +146,16 @@ var ICON_PATHS = {
   file: ['M6 3h8l4 4v14H6z', 'M14 3v4h4'],
   sliders: ['M4 7h10', 'M18 7h2', 'M4 17h2', 'M10 17h10', 'M14 5v4', 'M6 15v4'],
   eye: ['M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'],
+  right: ['M9 6l6 6-6 6'],
 }
 
 function Icon(props) {
   var paths = ICON_PATHS[props.name] || []
   var size = props.size || 16
+  var filled = props.name === 'play' || props.name === 'stop'
   return h('svg', {
     width: size, height: size, viewBox: '0 0 24 24', fill: 'none',
-    stroke: 'currentColor', strokeWidth: props.strokeWidth || 1.8,
+    stroke: 'currentColor', strokeWidth: props.strokeWidth || (filled ? 0 : 1.8), fill: filled ? 'currentColor' : 'none',
     strokeLinecap: 'round', strokeLinejoin: 'round',
     className: 'wfo-icon ' + (props.className || ''), 'aria-hidden': true,
   }, paths.map(function (d, i) { return h('path', { key: i, d: d }) }))
@@ -162,11 +164,11 @@ function Icon(props) {
 // ── 基础组件 ─────────────────────────────────────────────────────────────────
 
 function Btn(props) {
-  var cls = 'wfo-btn' + (props.kind ? ' wfo-btn-' + props.kind : '') + (props.size === 'sm' ? ' wfo-btn-sm' : '') + (props.className ? ' ' + props.className : '')
+  var cls = 'wfo-btn' + (props.kind ? ' wfo-btn-' + props.kind : '') + (props.danger ? ' wfo-btn-danger' : '') + (props.size === 'sm' ? ' wfo-btn-sm' : '') + (props.className ? ' ' + props.className : '')
   return h('button', {
     type: 'button', className: cls, title: props.title, disabled: props.disabled,
     onClick: props.onClick, style: props.style,
-  }, props.icon ? h(Icon, { name: props.icon, size: props.size === 'sm' ? 13 : 15 }) : null, props.children)
+  }, props.icon ? h(Icon, { name: props.icon, size: props.size === 'sm' ? 12 : 14 }) : null, props.children)
 }
 
 function IconBtn(props) {
@@ -213,13 +215,14 @@ function Toggle(props) {
   }, h('span', { className: 'wfo-toggle-knob' }))
 }
 
+/** Tabs：线型选项卡；item.label 为标题，item.count 以次要数字显示。 */
 function Tabs(props) {
-  return h('div', { className: 'wfo-tabs' }, (props.items || []).map(function (it) {
+  return h('div', { className: 'wfo-tabs', role: 'tablist' }, (props.items || []).map(function (it) {
     return h('button', {
-      key: it.value, type: 'button',
+      key: it.value, type: 'button', role: 'tab', 'aria-selected': props.value === it.value ? 'true' : 'false',
       className: 'wfo-tab' + (props.value === it.value ? ' active' : ''),
       onClick: function () { props.onChange(it.value) },
-    }, it.label)
+    }, it.label, it.count === undefined ? null : h('span', { className: 'wfo-tab-count' }, it.count))
   }))
 }
 
@@ -233,7 +236,9 @@ function Chip(props) {
 
 function Notice(props) {
   if (!props.notice) return null
-  return h('div', { className: 'wfo-notice ' + (props.notice.kind === 'err' ? 'wfo-notice-err' : 'wfo-notice-ok') }, props.notice.text)
+  var kind = props.notice.kind === 'err' ? 'wfo-notice-err' : 'wfo-notice-ok'
+  return h('div', { className: 'wfo-notice ' + kind + (props.className ? ' ' + props.className : '') },
+    h(Icon, { name: props.notice.kind === 'err' ? 'warn' : 'check', size: 14 }), h('span', null, props.notice.text))
 }
 
 function Modal(props) {
@@ -248,7 +253,8 @@ function Modal(props) {
   }, h('div', { className: 'wfo-modal', style: { width: props.width || 560 } },
     h('div', { className: 'wfo-modal-head' },
       h('div', { className: 'wfo-modal-title' }, props.title),
-      h('button', { type: 'button', className: 'wfo-modal-close', onClick: props.onClose, title: '关闭' }, '✕')),
+      h('button', { type: 'button', className: 'wfo-modal-close', onClick: props.onClose, title: '关闭', 'aria-label': '关闭' },
+        h(Icon, { name: 'close', size: 14 }))),
     h('div', { className: 'wfo-modal-body' }, props.children),
     props.footer ? h('div', { className: 'wfo-modal-foot' }, props.footer) : null))
 }

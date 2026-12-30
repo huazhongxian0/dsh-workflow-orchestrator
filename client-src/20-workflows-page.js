@@ -7,8 +7,8 @@ function StageChainPreview(props) {
   return h('div', { className: 'wfo-flow' }, stages.map(function (st, i) {
     var parallel = st.parallel && st.slots && st.slots.length > 1
     return h('span', { key: st.id || i, style: { display: 'inline-flex', alignItems: 'center', gap: 4 } },
-      i > 0 ? h('span', { className: 'wfo-flow-arrow' }, '⇒') : null,
-      h('span', { className: 'wfo-flow-stage' },
+      i > 0 ? h('span', { className: 'wfo-flow-arrow' }, h(Icon, { name: 'right', size: 12 })) : null,
+      h('span', { className: 'wfo-flow-stage' + (parallel ? ' parallel' : '') },
         st.name || '未命名',
         parallel ? h('span', { className: 'wfo-chip wfo-chip-accent' }, '并行') : null))
   }))
@@ -24,19 +24,24 @@ function TemplateCard(props) {
   var stages = template.stages || []
   var slotCount = 0
   stages.forEach(function (st) { slotCount += (st.slots || []).length })
+  var tags = template.tags || []
+  var orchestrator = template.orchestratorAgentId ? agentName(template.orchestratorAgentId) : '默认'
   return h('div', { className: 'wfo-tpl-card' },
     h('div', { className: 'wfo-tpl-name' }, template.name),
-    h('div', { className: 'wfo-row-wrap' },
-      h(Chip, null, stages.length + ' 阶段 · ' + slotCount + ' 槽位'),
-      h(Chip, null, '调度 Agent：' + (template.orchestratorAgentId ? agentName(template.orchestratorAgentId) : '默认')),
-      (template.tags || []).map(function (t, i) { return h(Chip, { key: i, tone: 'accent' }, t) })),
-    h('div', { className: 'wfo-tpl-desc' }, template.description || '（暂无简介）'),
+    h('div', { className: 'wfo-tpl-desc' }, template.description || '暂无简介'),
+    tags.length ? h('div', { className: 'wfo-row-wrap' }, tags.map(function (t, i) { return h(Chip, { key: i, tone: 'accent' }, t) })) : null,
     h(StageChainPreview, { stages: stages }),
+    h('div', { className: 'wfo-tpl-meta' },
+      h(Icon, { name: 'workflows', size: 13 }),
+      h('span', null, stages.length + ' 阶段 · ' + slotCount + ' 槽位'),
+      h('span', null, '·'),
+      h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 220 } }, '调度 Agent：' + orchestrator)),
     h('div', { className: 'wfo-tpl-actions' },
       h(Btn, { kind: 'primary', size: 'sm', icon: 'play', onClick: function () { props.onUse(template) } }, '使用此模版'),
-      h(Btn, { size: 'sm', icon: 'edit', onClick: function () { props.onEdit(template) } }, '编辑编排'),
-      h(Btn, { size: 'sm', icon: 'copy', onClick: function () { props.onDuplicate(template) } }, '复制'),
-      h(Btn, { size: 'sm', kind: 'danger', icon: 'trash', onClick: function () { props.onDelete(template) } }, '删除')))
+      h('div', { className: 'wfo-spacer' }),
+      h(Btn, { size: 'sm', kind: 'text', icon: 'edit', onClick: function () { props.onEdit(template) } }, '编辑'),
+      h(Btn, { size: 'sm', kind: 'text', icon: 'copy', onClick: function () { props.onDuplicate(template) } }, '复制'),
+      h(Btn, { size: 'sm', kind: 'text', danger: true, icon: 'trash', title: '删除', onClick: function () { props.onDelete(template) } })))
 }
 
 function ActiveTaskCard(props) {
@@ -67,7 +72,7 @@ function HistoryView(props) {
         h('div', { className: 'wfo-small wfo-muted', style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, r.requirementSnippet || '（无需求摘要）')),
       h('span', { className: 'wfo-small wfo-muted', style: { whiteSpace: 'nowrap' } }, fmtDateTime(r.createdAt)),
       h(Btn, { size: 'sm', onClick: function () { props.onOpen(r) } }, '查看详情'),
-      h(Btn, { size: 'sm', kind: 'danger', onClick: function () { props.onDelete(r) } }, '删除'))
+      h(Btn, { size: 'sm', kind: 'text', danger: true, icon: 'trash', title: '删除', onClick: function () { props.onDelete(r) } }))
   }))
 }
 
@@ -587,15 +592,16 @@ function WorkflowsPage() {
         h('div', { className: 'wfo-topbar-title' }, 'Workflows'),
         h('div', { className: 'wfo-topbar-sub' }, '多 Agent 协作编排：选择模版发起运行，逐阶段人工确认与矫正')),
       h('div', { className: 'wfo-spacer' }),
-      notice ? h(Notice, { notice: notice }) : null,
-      h(Btn, { icon: 'refresh', onClick: refresh }, '刷新'),
-      h(Btn, { kind: 'primary', icon: 'plus', onClick: createTemplate }, '新增模版')),
+      h('div', { className: 'wfo-topbar-actions' },
+        notice ? h(Notice, { notice: notice, className: 'wfo-notice-floating' }) : null,
+        h(Btn, { icon: 'refresh', onClick: refresh }, '刷新'),
+        h(Btn, { kind: 'primary', icon: 'plus', onClick: createTemplate }, '新增模版'))),
     h('div', { className: 'wfo-topbar', style: { paddingTop: 8, paddingBottom: 8 } },
       h(Tabs, {
         value: tab, onChange: setTab,
         items: [
-          { value: 'templates', label: '模版广场 (' + templates.length + ')' },
-          { value: 'history', label: '执行记录 (' + runs.length + ')' },
+          { value: 'templates', label: '模版广场', count: templates.length },
+          { value: 'history', label: '执行记录', count: runs.length },
         ],
       })),
     h('div', { className: 'wfo-scroll' },
