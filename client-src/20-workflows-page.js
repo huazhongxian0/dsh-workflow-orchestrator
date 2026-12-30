@@ -71,12 +71,11 @@ function TemplateCard(props) {
       h('span', null, '·'),
       h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 220 } }, '调度：' + orchestrator)),
     h('div', { className: 'wfo-tpl-actions' },
-      h(Btn, { kind: 'primary', size: 'sm', icon: 'play', onClick: function () { props.onUse(template) } }, '使用此模版'),
-      h(Btn, { size: 'sm', onClick: function () { props.onDetail(template) } }, '查看详情'),
-      h('div', { className: 'wfo-spacer' }),
-      h(Btn, { size: 'sm', kind: 'text', icon: 'edit', onClick: function () { props.onEdit(template) } }, '编辑'),
-      h(Btn, { size: 'sm', kind: 'text', icon: 'copy', onClick: function () { props.onDuplicate(template) } }, '复制'),
-      h(Btn, { size: 'sm', kind: 'text', danger: true, icon: 'trash', onClick: function () { props.onDelete(template) } }, '删除')))
+      h(Btn, { icon: 'play', onClick: function () { props.onUse(template) } }, '使用此模版'),
+      h(Btn, { onClick: function () { props.onDetail(template) } }, '查看详情'),
+      h(Btn, { icon: 'edit', onClick: function () { props.onEdit(template) } }, '编辑'),
+      h(Btn, { icon: 'copy', onClick: function () { props.onDuplicate(template) } }, '复制'),
+      h(Btn, { icon: 'trash', danger: true, onClick: function () { props.onDelete(template) } }, '删除')))
 }
 
 function ActiveTaskCard(props) {

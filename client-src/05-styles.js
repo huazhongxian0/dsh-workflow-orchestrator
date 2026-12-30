@@ -256,7 +256,7 @@ body[data-ds-dark-theme] .wfo-page {
 .wfo-tpl-name { font-weight: 600; font-size: 16px; line-height: 24px; color: var(--wfo-heading); }
 .wfo-tpl-desc { color: var(--wfo-text-secondary); font-size: 13px; min-height: 40px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .wfo-tpl-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12px; color: var(--wfo-muted); }
-.wfo-tpl-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding-top: 12px; border-top: 1px solid var(--wfo-border-split); margin-top: auto; }
+.wfo-tpl-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding-top: 16px; border-top: 1px solid var(--wfo-border-split); margin-top: auto; }
 .wfo-tpl-actions .wfo-spacer { flex: 1; }
 .wfo-active-card { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--wfo-border-split); border-radius: var(--wfo-radius-lg); padding: 14px 16px; cursor: pointer; background: var(--wfo-card); box-shadow: var(--wfo-shadow-card); transition: all var(--wfo-transition); }
 .wfo-active-card + .wfo-active-card { margin-top: 8px; }
