@@ -2,19 +2,51 @@
 // Workflows 页面：模版广场、执行记录、模版编辑器（结构化表单 + 可视化画布）、发起任务弹窗
 // ─────────────────────────────────────────────────────────────────────────────
 
-function StageChainPreview(props) {
-  var stages = props.stages || []
-  return h('div', { className: 'wfo-flow' }, stages.map(function (st, i) {
-    var parallel = st.parallel && st.slots && st.slots.length > 1
-    var count = (st.slots || []).length
-    return h('span', { key: st.id || i, className: 'wfo-flow-item' },
-      i > 0 ? h('span', { className: 'wfo-flow-arrow', 'aria-hidden': true }) : null,
-      h('span', { className: 'wfo-flow-node' + (parallel ? ' parallel' : '') },
-        h('span', { className: 'wfo-flow-node-name' }, st.name || '未命名'),
-        parallel
-          ? h('span', { className: 'wfo-flow-node-sub' }, count + ' Agent 并行')
-          : (count > 1 ? h('span', { className: 'wfo-flow-node-sub' }, count + ' 槽位') : null)))
-  }))
+/** 模版详情：大弹窗竖向展示全部阶段、槽位与调度配置（只读）。 */
+function TemplateDetailDialog(props) {
+  var template = props.template
+  var agents = props.agents || []
+  function agentName(id) {
+    for (var i = 0; i < agents.length; i++) { if (agents[i].id === id) return agents[i].name }
+    return id
+  }
+  var slots = template.slots || {}
+  var stages = template.stages || []
+  var tags = template.tags || []
+  return h(Modal, {
+    title: template.name,
+    onClose: props.onClose,
+    width: 760,
+    footer: h(Btn, { kind: 'primary', icon: 'play', onClick: function () { props.onUse(template) } }, '使用此模版'),
+  },
+    h('div', { className: 'wfo-detail-meta' },
+      h(Chip, null, stages.length + ' 阶段'),
+      h(Chip, null, slots.orchestrator ? '调度：' + agentName(slots.orchestrator) : '调度：默认'),
+      tags.map(function (t, i) { return h(Chip, { key: i, tone: 'accent' }, t) })),
+    template.description ? h('p', { className: 'wfo-detail-desc' }, template.description) : null,
+    h('ol', { className: 'wfo-detail-stages' }, stages.map(function (st, i) {
+      var stageSlots = st.slots || []
+      var parallel = st.parallel && stageSlots.length > 1
+      return h('li', { key: st.id || i, className: 'wfo-detail-stage' },
+        h('div', { className: 'wfo-detail-stage-head' },
+          h('span', { className: 'wfo-stage-index' }, String(i + 1)),
+          h('span', { className: 'wfo-detail-stage-name' }, st.name || '未命名'),
+          stageSlots.length > 1
+            ? h(Chip, { tone: parallel ? 'accent' : undefined }, parallel ? stageSlots.length + ' Agent 并行' : stageSlots.length + ' 槽位顺序执行')
+            : null),
+        st.purpose ? h('div', { className: 'wfo-detail-stage-purpose' }, st.purpose) : null,
+        stageSlots.length ? h('div', { className: 'wfo-detail-slots' }, stageSlots.map(function (sl, k) {
+          return h('div', { key: sl.id || k, className: 'wfo-detail-slot' },
+            h('span', { className: 'wfo-detail-slot-name' }, sl.name || '槽位 ' + (k + 1)),
+            sl.agentId ? h(Chip, null, agentName(sl.agentId)) : h(Chip, { tone: 'warn' }, '未绑定 Agent'),
+            sl.responsibility ? h('span', { className: 'wfo-detail-slot-duty' }, sl.responsibility) : null)
+        })) : null)
+    })),
+    template.orchestratorInstructions
+      ? h('div', { className: 'wfo-detail-instructions' },
+          h('div', { className: 'wfo-h3' }, '全局调度 Agent 编排指令'),
+          h('div', { className: 'wfo-detail-instructions-text' }, template.orchestratorInstructions))
+      : null)
 }
 
 function TemplateCard(props) {
@@ -33,14 +65,14 @@ function TemplateCard(props) {
     h('div', { className: 'wfo-tpl-name' }, template.name),
     h('div', { className: 'wfo-tpl-desc' }, template.description || '暂无简介'),
     tags.length ? h('div', { className: 'wfo-row-wrap' }, tags.map(function (t, i) { return h(Chip, { key: i, tone: 'accent' }, t) })) : null,
-    h(StageChainPreview, { stages: stages }),
     h('div', { className: 'wfo-tpl-meta' },
       h(Icon, { name: 'workflows', size: 13 }),
       h('span', null, stages.length + ' 阶段 · ' + slotCount + ' 槽位'),
       h('span', null, '·'),
-      h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 220 } }, '调度 Agent：' + orchestrator)),
+      h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 220 } }, '调度：' + orchestrator)),
     h('div', { className: 'wfo-tpl-actions' },
       h(Btn, { kind: 'primary', size: 'sm', icon: 'play', onClick: function () { props.onUse(template) } }, '使用此模版'),
+      h(Btn, { size: 'sm', onClick: function () { props.onDetail(template) } }, '查看详情'),
       h('div', { className: 'wfo-spacer' }),
       h(Btn, { size: 'sm', kind: 'text', icon: 'edit', onClick: function () { props.onEdit(template) } }, '编辑'),
       h(Btn, { size: 'sm', kind: 'text', icon: 'copy', onClick: function () { props.onDuplicate(template) } }, '复制'),
@@ -478,6 +510,9 @@ function WorkflowsPage() {
   var launchState = useState(null)
   var launch = launchState[0]
   var setLaunch = launchState[1]
+  var detailState = useState(null)
+  var detail = detailState[0]
+  var setDetail = detailState[1]
   var flashPair = useFlash()
   var notice = flashPair[0]
   var flash = flashPair[1]
@@ -627,6 +662,7 @@ function WorkflowsPage() {
                   return h(TemplateCard, {
                     key: tpl.id, template: tpl, agents: agentList,
                     onUse: function (t) { setLaunch({ template: t }) },
+                    onDetail: function (t) { setDetail(t) },
                     onEdit: function (t) { openEditor(t.id) },
                     onDuplicate: duplicateTemplate,
                     onDelete: deleteTemplate,
@@ -647,5 +683,11 @@ function WorkflowsPage() {
         setLaunch(null)
         openMonitor(runId, 'templates')
       },
+    }) : null,
+    detail ? h(TemplateDetailDialog, {
+      template: detail,
+      agents: agentList,
+      onClose: function () { setDetail(null) },
+      onUse: function (t) { setDetail(null); setLaunch({ template: t }) },
     }) : null)
 }
