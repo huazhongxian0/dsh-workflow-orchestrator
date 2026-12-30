@@ -1,0 +1,5 @@
+# dsh-workflow-orchestrator bundle patch: inserts the plugin row into the profile.
+- insert:
+    - id: workflow-orchestrator
+      name: dsh-workflow-orchestrator
+      config: {}
