@@ -256,10 +256,18 @@ body[data-ds-dark-theme] .wfo-page {
 .wfo-tpl-name { font-weight: 600; font-size: 16px; line-height: 24px; color: var(--wfo-heading); }
 .wfo-tpl-desc { color: var(--wfo-text-secondary); font-size: 13px; min-height: 40px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .wfo-tpl-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12px; color: var(--wfo-muted); }
-.wfo-flow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; padding: 12px; border-radius: var(--wfo-radius); background: var(--wfo-fill-tertiary); }
-.wfo-flow-stage { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px; border-radius: var(--wfo-radius); background: var(--wfo-card); border: 1px solid var(--wfo-border-split); color: var(--wfo-text); }
-.wfo-flow-stage.parallel { background: var(--wfo-primary-bg); border-color: var(--wfo-primary-border); color: var(--wfo-primary); }
-.wfo-flow-arrow { color: var(--wfo-muted); display: inline-flex; margin: 0 2px; }
+/* 阶段链路：横向流水线；节点按卡片宽度均分并截断，卡片过窄时整条链路横向滚动 */
+.wfo-flow { display: flex; align-items: stretch; overflow-x: auto; padding: 10px 16px 10px 12px; border-radius: var(--wfo-radius); background: var(--wfo-fill-tertiary); scrollbar-width: thin; }
+.wfo-flow-item { display: flex; align-items: center; flex: 1 1 0; min-width: 0; }
+.wfo-flow-item:only-child { flex: 0 0 auto; }
+.wfo-flow-item:not(:first-child) { margin-left: 20px; }
+.wfo-flow-item:not(:first-child)::before { content: ''; flex: 0 0 8px; height: 1px; background: var(--wfo-border); }
+.wfo-flow-item:not(:first-child)::after { content: ''; flex: 0 0 0; border-left: 5px solid var(--wfo-border); border-top: 3.5px solid transparent; border-bottom: 3.5px solid transparent; }
+.wfo-flow-node { display: flex; flex-direction: column; justify-content: center; gap: 1px; flex: 1; min-width: 0; padding: 3px 8px; border-radius: var(--wfo-radius); background: var(--wfo-card); border: 1px solid var(--wfo-border); color: var(--wfo-text); white-space: nowrap; box-shadow: var(--wfo-shadow-card); }
+.wfo-flow-node.parallel { background: var(--wfo-primary-bg); border-color: var(--wfo-primary-border); color: var(--wfo-primary); }
+.wfo-flow-node-name { overflow: hidden; text-overflow: ellipsis; font-size: 13px; font-weight: 500; line-height: 20px; }
+.wfo-flow-node-sub { font-size: 11px; line-height: 16px; color: var(--wfo-muted); }
+.wfo-flow-node.parallel .wfo-flow-node-sub { color: var(--wfo-primary); }
 .wfo-tpl-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding-top: 12px; border-top: 1px solid var(--wfo-border-split); margin-top: auto; }
 .wfo-tpl-actions .wfo-spacer { flex: 1; }
 .wfo-active-card { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--wfo-border-split); border-radius: var(--wfo-radius-lg); padding: 14px 16px; cursor: pointer; background: var(--wfo-card); box-shadow: var(--wfo-shadow-card); transition: all var(--wfo-transition); }

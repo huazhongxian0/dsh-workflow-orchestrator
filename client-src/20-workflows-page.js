@@ -6,11 +6,14 @@ function StageChainPreview(props) {
   var stages = props.stages || []
   return h('div', { className: 'wfo-flow' }, stages.map(function (st, i) {
     var parallel = st.parallel && st.slots && st.slots.length > 1
-    return h('span', { key: st.id || i, style: { display: 'inline-flex', alignItems: 'center', gap: 4 } },
-      i > 0 ? h('span', { className: 'wfo-flow-arrow' }, h(Icon, { name: 'right', size: 12 })) : null,
-      h('span', { className: 'wfo-flow-stage' + (parallel ? ' parallel' : '') },
-        st.name || '未命名',
-        parallel ? h('span', { className: 'wfo-chip wfo-chip-accent' }, '并行') : null))
+    var count = (st.slots || []).length
+    return h('span', { key: st.id || i, className: 'wfo-flow-item' },
+      i > 0 ? h('span', { className: 'wfo-flow-arrow', 'aria-hidden': true }) : null,
+      h('span', { className: 'wfo-flow-node' + (parallel ? ' parallel' : '') },
+        h('span', { className: 'wfo-flow-node-name' }, st.name || '未命名'),
+        parallel
+          ? h('span', { className: 'wfo-flow-node-sub' }, count + ' Agent 并行')
+          : (count > 1 ? h('span', { className: 'wfo-flow-node-sub' }, count + ' 槽位') : null)))
   }))
 }
 
@@ -41,7 +44,7 @@ function TemplateCard(props) {
       h('div', { className: 'wfo-spacer' }),
       h(Btn, { size: 'sm', kind: 'text', icon: 'edit', onClick: function () { props.onEdit(template) } }, '编辑'),
       h(Btn, { size: 'sm', kind: 'text', icon: 'copy', onClick: function () { props.onDuplicate(template) } }, '复制'),
-      h(Btn, { size: 'sm', kind: 'text', danger: true, icon: 'trash', title: '删除', onClick: function () { props.onDelete(template) } })))
+      h(Btn, { size: 'sm', kind: 'text', danger: true, icon: 'trash', onClick: function () { props.onDelete(template) } }, '删除')))
 }
 
 function ActiveTaskCard(props) {
@@ -72,7 +75,7 @@ function HistoryView(props) {
         h('div', { className: 'wfo-small wfo-muted', style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, r.requirementSnippet || '（无需求摘要）')),
       h('span', { className: 'wfo-small wfo-muted', style: { whiteSpace: 'nowrap' } }, fmtDateTime(r.createdAt)),
       h(Btn, { size: 'sm', onClick: function () { props.onOpen(r) } }, '查看详情'),
-      h(Btn, { size: 'sm', kind: 'text', danger: true, icon: 'trash', title: '删除', onClick: function () { props.onDelete(r) } }))
+      h(Btn, { size: 'sm', kind: 'text', danger: true, icon: 'trash', onClick: function () { props.onDelete(r) } }, '删除'))
   }))
 }
 
