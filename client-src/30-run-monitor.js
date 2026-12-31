@@ -21,6 +21,7 @@ function StageSlotCard(props) {
       h('span', { className: 'wfo-slot-name' }, slot.name),
       h(StatusBadge, { status: slot.status }),
       h('div', { className: 'wfo-spacer' }),
+      props.onEditAgent ? h(Btn, { size: 'sm', icon: 'sliders', onClick: props.onEditAgent }, '调整配置') : null,
       h(Btn, { size: 'sm', onClick: function () { setOpenPrompt(!openPrompt) } }, '分发指令'),
       h(Btn, { size: 'sm', onClick: function () { setOpenLogs(!openLogs) } }, '日志 (' + logs.length + ')')),
     h('div', { className: 'wfo-slot-meta' },
@@ -107,6 +108,19 @@ function RunMonitor(props) {
   var showFilesState = useState(true)
   var showFiles = showFilesState[0]
   var setShowFiles = showFilesState[1]
+  var metaState = useState(null)
+  var meta = metaState[0]
+  var setMeta = metaState[1]
+  var agentsState = useState([])
+  var agentsLib = agentsState[0]
+  var setAgentsLib = agentsState[1]
+  var panelState = useState(null)
+  var panelKey = panelState[0]
+  var setPanelKey = panelState[1]
+  var noticeState = useState(null)
+  var notice = noticeState[0]
+  var setNotice = noticeState[1]
+  var noticeTimer = useRef(null)
 
   var load = useCallback(function () {
     return api('/runs/' + encodeURIComponent(runId)).then(function (d) {
@@ -115,8 +129,24 @@ function RunMonitor(props) {
     }).catch(function (e) { setLoadError(e.message) })
   }, [runId])
 
+  var loadAgentsMeta = useCallback(function () {
+    api('/meta').then(setMeta).catch(function () { /* 模型目录缺失时面板仍可手动输入 Provider 与模型 */ })
+    return api('/agents').then(function (d) { setAgentsLib(d.agents || []) }).catch(function () { /* Agent 库缺失时面板仍可调整当前快照 */ })
+  }, [])
+
   useEffect(function () { load() }, [load])
+  useEffect(function () { loadAgentsMeta() }, [loadAgentsMeta])
   usePoll(function () { load() }, 1500, true)
+
+  function openAgentsPanel(key) {
+    setPanelKey(key || RUN_ORCHESTRATOR_KEY)
+    loadAgentsMeta()
+  }
+  function flashNotice(kind, text) {
+    setNotice({ kind: kind, text: text })
+    if (noticeTimer.current) window.clearTimeout(noticeTimer.current)
+    noticeTimer.current = window.setTimeout(function () { setNotice(null) }, 4000)
+  }
 
   if (!data || !data.run) {
     return h('div', { className: 'wfo-page' },
@@ -223,7 +253,12 @@ function RunMonitor(props) {
         h('div', { className: 'wfo-h3' }, '全局调度 Agent 分发规划'),
         h(Pre, { text: stage.dispatchPlan || '（尚未生成调度规划）' }),
         h('div', { className: 'wfo-h3', style: { marginTop: 10 } }, '槽位（' + (stage.slots || []).length + '）'),
-        (stage.slots || []).map(function (slot) { return h(StageSlotCard, { key: slot.id, slot: slot }) }),
+        (stage.slots || []).map(function (slot) {
+          return h(StageSlotCard, {
+            key: slot.id, slot: slot,
+            onEditAgent: function () { openAgentsPanel(stageIdx + ':' + slot.id) },
+          })
+        }),
         (stage.slots || []).length > 1
           ? h('div', null,
               h('div', { className: 'wfo-h3', style: { marginTop: 10 } }, '全局调度 Agent · 阶段并行汇总产物'),
@@ -256,6 +291,7 @@ function RunMonitor(props) {
         h(IconBtn, { icon: 'back', title: '返回', onClick: props.onBack }),
         h('div', { className: 'wfo-topbar-title', style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, run.title),
         h(StatusBadge, { status: run.status }),
+        h(Btn, { icon: 'sliders', onClick: function () { openAgentsPanel() } }, '调整 Agent 配置'),
         (run.status === 'running' || run.status === 'awaiting_confirmation')
           ? h(Btn, { kind: 'danger', icon: 'stop', disabled: busy, onClick: doAbort }, '中止工作流')
           : null,
@@ -277,6 +313,7 @@ function RunMonitor(props) {
         h('span', null, '耗时：', h('b', null, fmtDuration(elapsedOf(run.startedAt, run.endedAt)))))),
 
     h('div', { className: 'wfo-scroll' },
+      notice ? h(Notice, { notice: notice }) : null,
       h('div', { className: 'wfo-section' },
         h('div', { className: 'wfo-section-title' }, '任务目标'),
         h('div', { style: { whiteSpace: 'pre-wrap', wordBreak: 'break-word' } }, run.requirement)),
@@ -324,6 +361,20 @@ function RunMonitor(props) {
           onNote: setNote,
           onClose: function () { setConfirmOpen(false) },
           onConfirm: doConfirm,
+        })
+      : null,
+    panelKey
+      ? h(RunAgentsPanel, {
+          run: run,
+          agents: agentsLib,
+          meta: meta,
+          initialKey: panelKey,
+          onClose: function () { setPanelKey(null) },
+          onSaved: function () {
+            setPanelKey(null)
+            flashNotice('ok', '已更新本次运行的 Agent 配置，后续阶段 / 重跑 / 阶段矫正将使用新配置')
+            load()
+          },
         })
       : null)
 }

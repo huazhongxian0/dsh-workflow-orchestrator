@@ -10,43 +10,68 @@ function TemplateDetailDialog(props) {
     for (var i = 0; i < agents.length; i++) { if (agents[i].id === id) return agents[i].name }
     return id
   }
-  var slots = template.slots || {}
   var stages = template.stages || []
   var tags = template.tags || []
+  var orchestrator = template.orchestratorAgentId ? agentName(template.orchestratorAgentId) : '默认'
   return h(Modal, {
     title: template.name,
     onClose: props.onClose,
-    width: 760,
+    width: 1000,
     footer: h(Btn, { kind: 'primary', icon: 'play', onClick: function () { props.onUse(template) } }, '使用此模版'),
   },
     h('div', { className: 'wfo-detail-meta' },
       h(Chip, null, stages.length + ' 阶段'),
-      h(Chip, null, slots.orchestrator ? '调度：' + agentName(slots.orchestrator) : '调度：默认'),
+      h(Chip, null, '调度：' + orchestrator),
       tags.map(function (t, i) { return h(Chip, { key: i, tone: 'accent' }, t) })),
     template.description ? h('p', { className: 'wfo-detail-desc' }, template.description) : null,
-    h('ol', { className: 'wfo-detail-stages' }, stages.map(function (st, i) {
-      var stageSlots = st.slots || []
-      var parallel = st.parallel && stageSlots.length > 1
-      return h('li', { key: st.id || i, className: 'wfo-detail-stage' },
-        h('div', { className: 'wfo-detail-stage-head' },
-          h('span', { className: 'wfo-stage-index' }, String(i + 1)),
-          h('span', { className: 'wfo-detail-stage-name' }, st.name || '未命名'),
-          stageSlots.length > 1
-            ? h(Chip, { tone: parallel ? 'accent' : undefined }, parallel ? stageSlots.length + ' Agent 并行' : stageSlots.length + ' 槽位顺序执行')
-            : null),
-        st.purpose ? h('div', { className: 'wfo-detail-stage-purpose' }, st.purpose) : null,
-        stageSlots.length ? h('div', { className: 'wfo-detail-slots' }, stageSlots.map(function (sl, k) {
-          return h('div', { key: sl.id || k, className: 'wfo-detail-slot' },
-            h('span', { className: 'wfo-detail-slot-name' }, sl.name || '槽位 ' + (k + 1)),
-            sl.agentId ? h(Chip, null, agentName(sl.agentId)) : h(Chip, { tone: 'warn' }, '未绑定 Agent'),
-            sl.responsibility ? h('span', { className: 'wfo-detail-slot-duty' }, sl.responsibility) : null)
-        })) : null)
-    })),
+    h(StageFlowGraph, { stages: stages, agentName: agentName }),
     template.orchestratorInstructions
       ? h('div', { className: 'wfo-detail-instructions' },
           h('div', { className: 'wfo-h3' }, '全局调度 Agent 编排指令'),
           h('div', { className: 'wfo-detail-instructions-text' }, template.orchestratorInstructions))
       : null)
+}
+
+function StageFlowGraph(props) {
+  var stages = props.stages || []
+  return h('div', { className: 'wfo-flowgraph' },
+    h('div', { className: 'wfo-flowgraph-track' }, stages.map(function (st, i) {
+      var stageSlots = st.slots || []
+      var parallel = st.parallel && stageSlots.length > 1
+      return h('div', { key: st.id || i, className: 'wfo-flowgraph-stage' + (parallel ? ' parallel' : '') },
+        h('div', { className: 'wfo-flowgraph-stage-head' },
+          h('span', { className: 'wfo-stage-index' }, String(i + 1)),
+          h('span', { className: 'wfo-flowgraph-stage-name' }, st.name || '未命名'),
+          parallel ? h(Chip, { tone: 'accent' }, '并行') : (stageSlots.length > 1 ? h(Chip, null, stageSlots.length + ' 槽位') : null)),
+        parallel
+          ? h('div', { className: 'wfo-flowgraph-lanes' }, stageSlots.map(function (sl, k) {
+              return h(FlowNode, { key: sl.id || k, slot: sl, stage: st, index: k, agentName: props.agentName })
+            }))
+          : h('div', { className: 'wfo-flowgraph-lanes' },
+              stageSlots.length
+                ? stageSlots.map(function (sl, k) { return h(FlowNode, { key: sl.id || k, slot: sl, stage: st, index: 0, agentName: props.agentName }) })
+                : h(FlowNode, { slot: {}, stage: st, index: 0, agentName: props.agentName })),
+        i < stages.length - 1 ? h('span', { className: 'wfo-flowgraph-connector', 'aria-hidden': true }) : null)
+    })))
+}
+
+/** 流程节点矩形：悬停或聚焦时弹出该槽位的完整职责说明。 */
+function FlowNode(props) {
+  var slot = props.slot || {}
+  var stage = props.stage || {}
+  var parallel = stage.parallel && (stage.slots || []).length > 1
+  var agent = slot.agentId ? props.agentName(slot.agentId) : ''
+  return h(HoverTip, {
+    containerWidth: 940,
+    tip: h('span', { className: 'wfo-flownode-tip' },
+      h('span', { className: 'wfo-flownode-tip-title' }, stage.name || '未命名', ' · ', slot.name || '槽位'),
+      stage.purpose ? h('span', { className: 'wfo-flownode-tip-row' }, stage.purpose) : null,
+      agent ? h('span', { className: 'wfo-flownode-tip-row' }, 'Agent：' + agent) : h('span', { className: 'wfo-flownode-tip-row wfo-flownode-tip-warn' }, '未绑定 Agent'),
+      slot.responsibility ? h('span', { className: 'wfo-flownode-tip-row' }, slot.responsibility) : null,
+      stage.outputContract ? h('span', { className: 'wfo-flownode-tip-row wfo-flownode-tip-muted' }, '交付：' + stage.outputContract) : null),
+  }, h('div', { className: 'wfo-flownode' + (parallel ? ' parallel' : '') + (agent ? '' : ' unbound') },
+    h('div', { className: 'wfo-flownode-name' }, slot.name || (parallel ? '槽位 ' + (props.index + 1) : stage.name || '未命名')),
+    h('div', { className: 'wfo-flownode-agent' }, agent || '未绑定')))
 }
 
 function TemplateCard(props) {
@@ -71,11 +96,11 @@ function TemplateCard(props) {
       h('span', null, '·'),
       h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 220 } }, '调度：' + orchestrator)),
     h('div', { className: 'wfo-tpl-actions' },
-      h(Btn, { icon: 'play', onClick: function () { props.onUse(template) } }, '使用此模版'),
-      h(Btn, { onClick: function () { props.onDetail(template) } }, '查看详情'),
-      h(Btn, { icon: 'edit', onClick: function () { props.onEdit(template) } }, '编辑'),
-      h(Btn, { icon: 'copy', onClick: function () { props.onDuplicate(template) } }, '复制'),
-      h(Btn, { icon: 'trash', danger: true, onClick: function () { props.onDelete(template) } }, '删除')))
+      h(Btn, { kind: 'primary', onClick: function () { props.onUse(template) } }, '运行'),
+      h(Btn, { onClick: function () { props.onDetail(template) } }, '详情'),
+      h(Btn, { onClick: function () { props.onEdit(template) } }, '编辑'),
+      h(Btn, { onClick: function () { props.onDuplicate(template) } }, '复制'),
+      h(Btn, { danger: true, onClick: function () { props.onDelete(template) } }, '删除')))
 }
 
 function ActiveTaskCard(props) {

@@ -184,6 +184,34 @@ function Btn(props) {
   }, props.icon ? h(Icon, { name: props.icon, size: props.size === 'sm' ? 12 : 14 }) : null, props.children)
 }
 
+/** 悬停提示：在容器内相对定位，鼠标进入后延迟显示，避免遮挡时抖动。 */
+function HoverTip(props) {
+  var state = useState(false)
+  var open = state[0]
+  var setOpen = state[1]
+  var timer = useRef(null)
+  useEffect(function () { return function () { window.clearTimeout(timer.current) } }, [])
+  function show(delay) {
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(function () { setOpen(true) }, delay)
+  }
+  function hide() {
+    window.clearTimeout(timer.current)
+    setOpen(false)
+  }
+  var width = props.width || 280
+  var left = Math.min(Math.max(props.anchorLeft || 0, width / 2 + 4), (props.containerWidth || 600) - width / 2 - 4)
+  return h('span', {
+    className: 'wfo-hovertip-trigger', tabIndex: 0,
+    onMouseEnter: function () { show(150) }, onMouseLeave: hide,
+    onFocus: function () { show(0) }, onBlur: hide,
+  }, props.children, open ? h('span', {
+    className: 'wfo-hovertip' + (props.placement === 'top' ? ' wfo-hovertip-top' : ''),
+    style: { left: left, width: width },
+    role: 'tooltip',
+  }, props.children && props.tip) : null)
+}
+
 function IconBtn(props) {
   return h('button', {
     type: 'button', className: 'wfo-iconbtn' + (props.danger ? ' wfo-iconbtn-danger' : '') + (props.active ? ' active' : ''),
@@ -581,19 +609,7 @@ body[data-ds-dark-theme] .wfo-page {
 .wfo-tpl-name { font-weight: 600; font-size: 16px; line-height: 24px; color: var(--wfo-heading); }
 .wfo-tpl-desc { color: var(--wfo-text-secondary); font-size: 13px; min-height: 40px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .wfo-tpl-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12px; color: var(--wfo-muted); }
-/* 阶段链路：横向流水线；节点按卡片宽度均分并截断，卡片过窄时整条链路横向滚动 */
-.wfo-flow { display: flex; align-items: stretch; overflow-x: auto; padding: 10px 16px 10px 12px; border-radius: var(--wfo-radius); background: var(--wfo-fill-tertiary); scrollbar-width: thin; }
-.wfo-flow-item { display: flex; align-items: center; flex: 1 1 0; min-width: 0; }
-.wfo-flow-item:only-child { flex: 0 0 auto; }
-.wfo-flow-item:not(:first-child) { margin-left: 20px; }
-.wfo-flow-item:not(:first-child)::before { content: ''; flex: 0 0 8px; height: 1px; background: var(--wfo-border); }
-.wfo-flow-item:not(:first-child)::after { content: ''; flex: 0 0 0; border-left: 5px solid var(--wfo-border); border-top: 3.5px solid transparent; border-bottom: 3.5px solid transparent; }
-.wfo-flow-node { display: flex; flex-direction: column; justify-content: center; gap: 1px; flex: 1; min-width: 0; padding: 3px 8px; border-radius: var(--wfo-radius); background: var(--wfo-card); border: 1px solid var(--wfo-border); color: var(--wfo-text); white-space: nowrap; box-shadow: var(--wfo-shadow-card); }
-.wfo-flow-node.parallel { background: var(--wfo-primary-bg); border-color: var(--wfo-primary-border); color: var(--wfo-primary); }
-.wfo-flow-node-name { overflow: hidden; text-overflow: ellipsis; font-size: 13px; font-weight: 500; line-height: 20px; }
-.wfo-flow-node-sub { font-size: 11px; line-height: 16px; color: var(--wfo-muted); }
-.wfo-flow-node.parallel .wfo-flow-node-sub { color: var(--wfo-primary); }
-.wfo-tpl-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding-top: 12px; border-top: 1px solid var(--wfo-border-split); margin-top: auto; }
+.wfo-tpl-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding-top: 16px; border-top: 1px solid var(--wfo-border-split); margin-top: auto; }
 .wfo-tpl-actions .wfo-spacer { flex: 1; }
 .wfo-active-card { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--wfo-border-split); border-radius: var(--wfo-radius-lg); padding: 14px 16px; cursor: pointer; background: var(--wfo-card); box-shadow: var(--wfo-shadow-card); transition: all var(--wfo-transition); }
 .wfo-active-card + .wfo-active-card { margin-top: 8px; }
@@ -604,6 +620,56 @@ body[data-ds-dark-theme] .wfo-page {
 .wfo-list-row:first-child { border-top-left-radius: var(--wfo-radius-lg); border-top-right-radius: var(--wfo-radius-lg); }
 .wfo-list-row:last-child { border-bottom-left-radius: var(--wfo-radius-lg); border-bottom-right-radius: var(--wfo-radius-lg); }
 .wfo-list-row:hover { background: var(--wfo-fill-tertiary); }
+
+/* 悬停提示 */
+.wfo-hovertip-trigger { position: relative; display: block; outline: none; }
+.wfo-hovertip-trigger:focus-visible .wfo-flownode { box-shadow: 0 0 0 2px var(--wfo-primary); }
+.wfo-hovertip { position: absolute; z-index: 10; bottom: calc(100% + 8px); padding: 10px 12px; border-radius: var(--wfo-radius); background: var(--wfo-card); border: 1px solid var(--wfo-border-split); box-shadow: var(--wfo-shadow-modal); font-size: 12px; font-weight: 400; line-height: 1.6; color: var(--wfo-text-secondary); white-space: normal; pointer-events: none; animation: wfo-fade-in 0.15s; }
+.wfo-hovertip::after { content: ''; position: absolute; top: 100%; left: 50%; margin-left: -5px; border-top: 5px solid var(--wfo-card); border-left: 5px solid transparent; border-right: 5px solid transparent; }
+.wfo-flownode-tip { display: flex; flex-direction: column; gap: 4px; }
+.wfo-flownode-tip-title { font-weight: 600; color: var(--wfo-heading); font-size: 13px; }
+.wfo-flownode-tip-row { display: block; }
+.wfo-flownode-tip-warn { color: var(--wfo-warn-text); }
+.wfo-flownode-tip-muted { color: var(--wfo-muted); }
+
+/* 模版详情流程图 */
+.wfo-flowgraph { position: relative; padding: 16px; border-radius: var(--wfo-radius-lg); background: var(--wfo-fill-tertiary); background-image: radial-gradient(var(--wfo-border) 1px, transparent 1px); background-size: 16px 16px; overflow-x: auto; }
+.wfo-flowgraph-track { display: flex; align-items: stretch; min-width: max-content; }
+.wfo-flowgraph-stage { position: relative; display: flex; flex-direction: column; gap: 8px; padding-right: 36px; }
+.wfo-flowgraph-stage:last-child { padding-right: 0; }
+.wfo-flowgraph-connector { position: absolute; top: 50%; right: 10px; width: 16px; height: 1px; background: var(--wfo-border); }
+.wfo-flowgraph-connector::after { content: ''; position: absolute; right: -1px; top: -3.5px; border-left: 5px solid var(--wfo-border); border-top: 4px solid transparent; border-bottom: 4px solid transparent; }
+.wfo-flowgraph-stage-head { display: flex; align-items: center; gap: 6px; min-height: 24px; }
+.wfo-flowgraph-stage-name { font-size: 13px; font-weight: 600; color: var(--wfo-heading); white-space: nowrap; }
+.wfo-flowgraph-lanes { display: flex; flex-direction: column; gap: 6px; }
+.wfo-flowgraph-stage.parallel .wfo-flowgraph-lanes { position: relative; padding-left: 10px; }
+.wfo-flowgraph-stage.parallel .wfo-flowgraph-lanes::before { content: ''; position: absolute; left: 0; top: 12px; bottom: 12px; width: 2px; border-radius: 2px; background: var(--wfo-primary-border); }
+.wfo-flownode { width: 176px; padding: 8px 12px; border-radius: var(--wfo-radius); border: 1px solid var(--wfo-border); background: var(--wfo-card); box-shadow: var(--wfo-shadow-card); cursor: default; transition: box-shadow var(--wfo-transition), border-color var(--wfo-transition), transform var(--wfo-transition); }
+.wfo-hovertip-trigger:hover .wfo-flownode { border-color: var(--wfo-primary); box-shadow: var(--wfo-shadow-hover); transform: translateY(-1px); }
+.wfo-flownode.parallel { background: var(--wfo-primary-bg); border-color: var(--wfo-primary-border); }
+.wfo-flownode.unbound { border-style: dashed; }
+.wfo-flownode-name { font-size: 13px; font-weight: 500; color: var(--wfo-heading); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wfo-flownode.parallel .wfo-flownode-name { color: var(--wfo-primary); }
+.wfo-flownode-agent { margin-top: 2px; font-size: 11px; color: var(--wfo-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wfo-flownode.unbound .wfo-flownode-agent { color: var(--wfo-warn-text); }
+
+/* 模版详情弹窗 */
+.wfo-detail-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.wfo-detail-desc { margin: 0 0 16px; color: var(--wfo-text-secondary); }
+.wfo-detail-stages { list-style: none; margin: 0; padding: 0; position: relative; }
+.wfo-detail-stage { position: relative; padding: 0 0 16px 40px; }
+.wfo-detail-stage:last-child { padding-bottom: 0; }
+.wfo-detail-stage:not(:last-child)::before { content: ''; position: absolute; left: 11px; top: 28px; bottom: 4px; width: 1px; background: var(--wfo-border); }
+.wfo-detail-stage .wfo-stage-index { position: absolute; left: 0; top: 2px; }
+.wfo-detail-stage-head { display: flex; align-items: center; gap: 8px; min-height: 24px; flex-wrap: wrap; }
+.wfo-detail-stage-name { font-size: 14px; font-weight: 600; color: var(--wfo-heading); }
+.wfo-detail-stage-purpose { margin-top: 4px; color: var(--wfo-text-secondary); font-size: 13px; }
+.wfo-detail-slots { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.wfo-detail-slot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--wfo-border-split); border-radius: var(--wfo-radius); background: var(--wfo-fill-tertiary); font-size: 13px; }
+.wfo-detail-slot-name { font-weight: 500; color: var(--wfo-heading); }
+.wfo-detail-slot-duty { color: var(--wfo-muted); }
+.wfo-detail-instructions { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--wfo-border-split); }
+.wfo-detail-instructions-text { white-space: pre-wrap; color: var(--wfo-text-secondary); font-size: 13px; }
 
 /* 模版编辑器 */
 .wfo-editor-top { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
@@ -1199,19 +1265,76 @@ function AgentManagerPage() {
 // Workflows 页面：模版广场、执行记录、模版编辑器（结构化表单 + 可视化画布）、发起任务弹窗
 // ─────────────────────────────────────────────────────────────────────────────
 
-function StageChainPreview(props) {
+/** 模版详情：大弹窗竖向展示全部阶段、槽位与调度配置（只读）。 */
+function TemplateDetailDialog(props) {
+  var template = props.template
+  var agents = props.agents || []
+  function agentName(id) {
+    for (var i = 0; i < agents.length; i++) { if (agents[i].id === id) return agents[i].name }
+    return id
+  }
+  var stages = template.stages || []
+  var tags = template.tags || []
+  var orchestrator = template.orchestratorAgentId ? agentName(template.orchestratorAgentId) : '默认'
+  return h(Modal, {
+    title: template.name,
+    onClose: props.onClose,
+    width: 1000,
+    footer: h(Btn, { kind: 'primary', icon: 'play', onClick: function () { props.onUse(template) } }, '使用此模版'),
+  },
+    h('div', { className: 'wfo-detail-meta' },
+      h(Chip, null, stages.length + ' 阶段'),
+      h(Chip, null, '调度：' + orchestrator),
+      tags.map(function (t, i) { return h(Chip, { key: i, tone: 'accent' }, t) })),
+    template.description ? h('p', { className: 'wfo-detail-desc' }, template.description) : null,
+    h(StageFlowGraph, { stages: stages, agentName: agentName }),
+    template.orchestratorInstructions
+      ? h('div', { className: 'wfo-detail-instructions' },
+          h('div', { className: 'wfo-h3' }, '全局调度 Agent 编排指令'),
+          h('div', { className: 'wfo-detail-instructions-text' }, template.orchestratorInstructions))
+      : null)
+}
+
+function StageFlowGraph(props) {
   var stages = props.stages || []
-  return h('div', { className: 'wfo-flow' }, stages.map(function (st, i) {
-    var parallel = st.parallel && st.slots && st.slots.length > 1
-    var count = (st.slots || []).length
-    return h('span', { key: st.id || i, className: 'wfo-flow-item' },
-      i > 0 ? h('span', { className: 'wfo-flow-arrow', 'aria-hidden': true }) : null,
-      h('span', { className: 'wfo-flow-node' + (parallel ? ' parallel' : '') },
-        h('span', { className: 'wfo-flow-node-name' }, st.name || '未命名'),
+  return h('div', { className: 'wfo-flowgraph' },
+    h('div', { className: 'wfo-flowgraph-track' }, stages.map(function (st, i) {
+      var stageSlots = st.slots || []
+      var parallel = st.parallel && stageSlots.length > 1
+      return h('div', { key: st.id || i, className: 'wfo-flowgraph-stage' + (parallel ? ' parallel' : '') },
+        h('div', { className: 'wfo-flowgraph-stage-head' },
+          h('span', { className: 'wfo-stage-index' }, String(i + 1)),
+          h('span', { className: 'wfo-flowgraph-stage-name' }, st.name || '未命名'),
+          parallel ? h(Chip, { tone: 'accent' }, '并行') : (stageSlots.length > 1 ? h(Chip, null, stageSlots.length + ' 槽位') : null)),
         parallel
-          ? h('span', { className: 'wfo-flow-node-sub' }, count + ' Agent 并行')
-          : (count > 1 ? h('span', { className: 'wfo-flow-node-sub' }, count + ' 槽位') : null)))
-  }))
+          ? h('div', { className: 'wfo-flowgraph-lanes' }, stageSlots.map(function (sl, k) {
+              return h(FlowNode, { key: sl.id || k, slot: sl, stage: st, index: k, agentName: props.agentName })
+            }))
+          : h('div', { className: 'wfo-flowgraph-lanes' },
+              stageSlots.length
+                ? stageSlots.map(function (sl, k) { return h(FlowNode, { key: sl.id || k, slot: sl, stage: st, index: 0, agentName: props.agentName }) })
+                : h(FlowNode, { slot: {}, stage: st, index: 0, agentName: props.agentName })),
+        i < stages.length - 1 ? h('span', { className: 'wfo-flowgraph-connector', 'aria-hidden': true }) : null)
+    })))
+}
+
+/** 流程节点矩形：悬停或聚焦时弹出该槽位的完整职责说明。 */
+function FlowNode(props) {
+  var slot = props.slot || {}
+  var stage = props.stage || {}
+  var parallel = stage.parallel && (stage.slots || []).length > 1
+  var agent = slot.agentId ? props.agentName(slot.agentId) : ''
+  return h(HoverTip, {
+    containerWidth: 940,
+    tip: h('span', { className: 'wfo-flownode-tip' },
+      h('span', { className: 'wfo-flownode-tip-title' }, stage.name || '未命名', ' · ', slot.name || '槽位'),
+      stage.purpose ? h('span', { className: 'wfo-flownode-tip-row' }, stage.purpose) : null,
+      agent ? h('span', { className: 'wfo-flownode-tip-row' }, 'Agent：' + agent) : h('span', { className: 'wfo-flownode-tip-row wfo-flownode-tip-warn' }, '未绑定 Agent'),
+      slot.responsibility ? h('span', { className: 'wfo-flownode-tip-row' }, slot.responsibility) : null,
+      stage.outputContract ? h('span', { className: 'wfo-flownode-tip-row wfo-flownode-tip-muted' }, '交付：' + stage.outputContract) : null),
+  }, h('div', { className: 'wfo-flownode' + (parallel ? ' parallel' : '') + (agent ? '' : ' unbound') },
+    h('div', { className: 'wfo-flownode-name' }, slot.name || (parallel ? '槽位 ' + (props.index + 1) : stage.name || '未命名')),
+    h('div', { className: 'wfo-flownode-agent' }, agent || '未绑定')))
 }
 
 function TemplateCard(props) {
@@ -1230,18 +1353,17 @@ function TemplateCard(props) {
     h('div', { className: 'wfo-tpl-name' }, template.name),
     h('div', { className: 'wfo-tpl-desc' }, template.description || '暂无简介'),
     tags.length ? h('div', { className: 'wfo-row-wrap' }, tags.map(function (t, i) { return h(Chip, { key: i, tone: 'accent' }, t) })) : null,
-    h(StageChainPreview, { stages: stages }),
     h('div', { className: 'wfo-tpl-meta' },
       h(Icon, { name: 'workflows', size: 13 }),
       h('span', null, stages.length + ' 阶段 · ' + slotCount + ' 槽位'),
       h('span', null, '·'),
-      h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 220 } }, '调度 Agent：' + orchestrator)),
+      h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 220 } }, '调度：' + orchestrator)),
     h('div', { className: 'wfo-tpl-actions' },
-      h(Btn, { kind: 'primary', size: 'sm', icon: 'play', onClick: function () { props.onUse(template) } }, '使用此模版'),
-      h('div', { className: 'wfo-spacer' }),
-      h(Btn, { size: 'sm', kind: 'text', icon: 'edit', onClick: function () { props.onEdit(template) } }, '编辑'),
-      h(Btn, { size: 'sm', kind: 'text', icon: 'copy', onClick: function () { props.onDuplicate(template) } }, '复制'),
-      h(Btn, { size: 'sm', kind: 'text', danger: true, icon: 'trash', onClick: function () { props.onDelete(template) } }, '删除')))
+      h(Btn, { kind: 'primary', onClick: function () { props.onUse(template) } }, '运行'),
+      h(Btn, { onClick: function () { props.onDetail(template) } }, '详情'),
+      h(Btn, { onClick: function () { props.onEdit(template) } }, '编辑'),
+      h(Btn, { onClick: function () { props.onDuplicate(template) } }, '复制'),
+      h(Btn, { danger: true, onClick: function () { props.onDelete(template) } }, '删除')))
 }
 
 function ActiveTaskCard(props) {
@@ -1675,6 +1797,9 @@ function WorkflowsPage() {
   var launchState = useState(null)
   var launch = launchState[0]
   var setLaunch = launchState[1]
+  var detailState = useState(null)
+  var detail = detailState[0]
+  var setDetail = detailState[1]
   var flashPair = useFlash()
   var notice = flashPair[0]
   var flash = flashPair[1]
@@ -1824,6 +1949,7 @@ function WorkflowsPage() {
                   return h(TemplateCard, {
                     key: tpl.id, template: tpl, agents: agentList,
                     onUse: function (t) { setLaunch({ template: t }) },
+                    onDetail: function (t) { setDetail(t) },
                     onEdit: function (t) { openEditor(t.id) },
                     onDuplicate: duplicateTemplate,
                     onDelete: deleteTemplate,
@@ -1844,6 +1970,12 @@ function WorkflowsPage() {
         setLaunch(null)
         openMonitor(runId, 'templates')
       },
+    }) : null,
+    detail ? h(TemplateDetailDialog, {
+      template: detail,
+      agents: agentList,
+      onClose: function () { setDetail(null) },
+      onUse: function (t) { setDetail(null); setLaunch({ template: t }) },
     }) : null)
 }
 
@@ -1872,6 +2004,7 @@ function StageSlotCard(props) {
       h('span', { className: 'wfo-slot-name' }, slot.name),
       h(StatusBadge, { status: slot.status }),
       h('div', { className: 'wfo-spacer' }),
+      props.onEditAgent ? h(Btn, { size: 'sm', icon: 'sliders', onClick: props.onEditAgent }, '调整配置') : null,
       h(Btn, { size: 'sm', onClick: function () { setOpenPrompt(!openPrompt) } }, '分发指令'),
       h(Btn, { size: 'sm', onClick: function () { setOpenLogs(!openLogs) } }, '日志 (' + logs.length + ')')),
     h('div', { className: 'wfo-slot-meta' },
@@ -1958,6 +2091,19 @@ function RunMonitor(props) {
   var showFilesState = useState(true)
   var showFiles = showFilesState[0]
   var setShowFiles = showFilesState[1]
+  var metaState = useState(null)
+  var meta = metaState[0]
+  var setMeta = metaState[1]
+  var agentsState = useState([])
+  var agentsLib = agentsState[0]
+  var setAgentsLib = agentsState[1]
+  var panelState = useState(null)
+  var panelKey = panelState[0]
+  var setPanelKey = panelState[1]
+  var noticeState = useState(null)
+  var notice = noticeState[0]
+  var setNotice = noticeState[1]
+  var noticeTimer = useRef(null)
 
   var load = useCallback(function () {
     return api('/runs/' + encodeURIComponent(runId)).then(function (d) {
@@ -1966,8 +2112,24 @@ function RunMonitor(props) {
     }).catch(function (e) { setLoadError(e.message) })
   }, [runId])
 
+  var loadAgentsMeta = useCallback(function () {
+    api('/meta').then(setMeta).catch(function () { /* 模型目录缺失时面板仍可手动输入 Provider 与模型 */ })
+    return api('/agents').then(function (d) { setAgentsLib(d.agents || []) }).catch(function () { /* Agent 库缺失时面板仍可调整当前快照 */ })
+  }, [])
+
   useEffect(function () { load() }, [load])
+  useEffect(function () { loadAgentsMeta() }, [loadAgentsMeta])
   usePoll(function () { load() }, 1500, true)
+
+  function openAgentsPanel(key) {
+    setPanelKey(key || RUN_ORCHESTRATOR_KEY)
+    loadAgentsMeta()
+  }
+  function flashNotice(kind, text) {
+    setNotice({ kind: kind, text: text })
+    if (noticeTimer.current) window.clearTimeout(noticeTimer.current)
+    noticeTimer.current = window.setTimeout(function () { setNotice(null) }, 4000)
+  }
 
   if (!data || !data.run) {
     return h('div', { className: 'wfo-page' },
@@ -2074,7 +2236,12 @@ function RunMonitor(props) {
         h('div', { className: 'wfo-h3' }, '全局调度 Agent 分发规划'),
         h(Pre, { text: stage.dispatchPlan || '（尚未生成调度规划）' }),
         h('div', { className: 'wfo-h3', style: { marginTop: 10 } }, '槽位（' + (stage.slots || []).length + '）'),
-        (stage.slots || []).map(function (slot) { return h(StageSlotCard, { key: slot.id, slot: slot }) }),
+        (stage.slots || []).map(function (slot) {
+          return h(StageSlotCard, {
+            key: slot.id, slot: slot,
+            onEditAgent: function () { openAgentsPanel(stageIdx + ':' + slot.id) },
+          })
+        }),
         (stage.slots || []).length > 1
           ? h('div', null,
               h('div', { className: 'wfo-h3', style: { marginTop: 10 } }, '全局调度 Agent · 阶段并行汇总产物'),
@@ -2107,6 +2274,7 @@ function RunMonitor(props) {
         h(IconBtn, { icon: 'back', title: '返回', onClick: props.onBack }),
         h('div', { className: 'wfo-topbar-title', style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, run.title),
         h(StatusBadge, { status: run.status }),
+        h(Btn, { icon: 'sliders', onClick: function () { openAgentsPanel() } }, '调整 Agent 配置'),
         (run.status === 'running' || run.status === 'awaiting_confirmation')
           ? h(Btn, { kind: 'danger', icon: 'stop', disabled: busy, onClick: doAbort }, '中止工作流')
           : null,
@@ -2128,6 +2296,7 @@ function RunMonitor(props) {
         h('span', null, '耗时：', h('b', null, fmtDuration(elapsedOf(run.startedAt, run.endedAt)))))),
 
     h('div', { className: 'wfo-scroll' },
+      notice ? h(Notice, { notice: notice }) : null,
       h('div', { className: 'wfo-section' },
         h('div', { className: 'wfo-section-title' }, '任务目标'),
         h('div', { style: { whiteSpace: 'pre-wrap', wordBreak: 'break-word' } }, run.requirement)),
@@ -2176,7 +2345,268 @@ function RunMonitor(props) {
           onClose: function () { setConfirmOpen(false) },
           onConfirm: doConfirm,
         })
+      : null,
+    panelKey
+      ? h(RunAgentsPanel, {
+          run: run,
+          agents: agentsLib,
+          meta: meta,
+          initialKey: panelKey,
+          onClose: function () { setPanelKey(null) },
+          onSaved: function () {
+            setPanelKey(null)
+            flashNotice('ok', '已更新本次运行的 Agent 配置，后续阶段 / 重跑 / 阶段矫正将使用新配置')
+            load()
+          },
+        })
       : null)
+}
+
+
+// ===== 35-run-agents-panel.js =====
+// ─────────────────────────────────────────────────────────────────────────────
+// 运行内 Agent 配置面板：为本次运行换绑已有 Agent，或覆盖模型 / 执行方式 / 上下文。
+// 保存后只更新该运行的快照，不改 Agent 库与模版；之后新启动的阶段、重跑与阶段矫正都使用新配置。
+// ─────────────────────────────────────────────────────────────────────────────
+
+var RUN_ORCHESTRATOR_KEY = '__orchestrator__'
+
+function runAgentModelText(snapshot) {
+  var ag = snapshot || {}
+  var model = [ag.provider, ag.model].filter(Boolean).join(' / ')
+  return [HARNESS_LABEL[ag.harness] || ag.harness || '', model].filter(Boolean).join(' · ')
+}
+
+function runAgentSnapshotBase(agentId, name, snapshot) {
+  if (snapshot && typeof snapshot === 'object') return clone(snapshot)
+  return {
+    id: agentId || '', name: name || '未命名 Agent', role: '', description: '', color: '#6366f1',
+    harness: 'dsh', provider: '', model: '', reasoningEffort: '', executionMode: 'direct',
+    inheritContext: true, instructions: '', skills: [], mcpServers: [], cli: {},
+  }
+}
+
+function buildRunAgentEntries(run) {
+  var entries = [{
+    key: RUN_ORCHESTRATOR_KEY, kind: 'orchestrator',
+    label: '全局调度 Agent',
+    agentId: run.orchestratorAgentId || '',
+    snapshot: runAgentSnapshotBase(run.orchestratorAgentId, run.orchestratorAgentName, run.orchestratorSnapshot),
+  }]
+  ;(run.stages || []).forEach(function (st, si) {
+    (st.slots || []).forEach(function (slot) {
+      entries.push({
+        key: si + ':' + slot.id, kind: 'slot',
+        stageIndex: si, stageName: st.name || ('阶段 ' + (si + 1)), slotId: slot.id, slotName: slot.name || '槽位',
+        label: slot.name || '槽位',
+        agentId: slot.agentId || '',
+        snapshot: runAgentSnapshotBase(slot.agentId, slot.agentName, slot.agentSnapshot),
+      })
+    })
+  })
+  return entries
+}
+
+/** 树形分区：全局调度 Agent 一组，每个阶段一组，组内按槽位列出。 */
+function groupRunAgentEntries(entries, stages) {
+  var groups = []
+  var orch = entries.filter(function (e) { return e.kind === 'orchestrator' })
+  if (orch.length) groups.push({ title: '全局调度', items: orch })
+  ;(stages || []).forEach(function (st, si) {
+    var items = entries.filter(function (e) { return e.kind === 'slot' && e.stageIndex === si })
+    if (items.length) groups.push({ title: '阶段 ' + (si + 1) + ' · ' + (st.name || ''), items: items })
+  })
+  return groups
+}
+
+function RunAgentsPanel(props) {
+  var run = props.run
+  var agents = props.agents || []
+  var meta = props.meta || {}
+  var entriesState = useState(function () { return buildRunAgentEntries(run) })
+  var entries = entriesState[0]
+  var setEntries = entriesState[1]
+  var selState = useState(props.initialKey || RUN_ORCHESTRATOR_KEY)
+  var sel = selState[0]
+  var setSel = selState[1]
+  var customState = useState(false)
+  var customMode = customState[0]
+  var setCustomMode = customState[1]
+  var savingState = useState(false)
+  var saving = savingState[0]
+  var setSaving = savingState[1]
+  var errState = useState('')
+  var err = errState[0]
+  var setErr = errState[1]
+
+  var selected = entries[0]
+  for (var i = 0; i < entries.length; i++) { if (entries[i].key === sel) { selected = entries[i]; break } }
+  var snap = selected.snapshot || {}
+
+  function findLibAgent(id) {
+    for (var j = 0; j < agents.length; j++) { if (agents[j].id === id) return agents[j] }
+    return null
+  }
+  function updateSelected(fn) {
+    setEntries(function (list) {
+      return list.map(function (e) {
+        if (e.key !== selected.key) return e
+        var patch = fn(e)
+        return patch ? Object.assign({}, e, patch) : e
+      })
+    })
+    setErr('')
+  }
+  function setSnapshot(patch) { updateSelected(function () { return { snapshot: Object.assign({}, snap, patch) } }) }
+  function selectEntry(key) { setSel(key); setCustomMode(false); setErr('') }
+  function rebind(agentId) {
+    var lib = findLibAgent(agentId)
+    setCustomMode(false)
+    if (lib) updateSelected(function () { return { agentId: agentId, snapshot: clone(lib) } })
+    else updateSelected(function () { return { agentId: agentId } })
+  }
+  function resetToLibrary() {
+    var lib = findLibAgent(selected.agentId)
+    if (!lib) { setErr('Agent 库中已不存在该 Agent，无法恢复为库配置'); return }
+    setCustomMode(false)
+    updateSelected(function () { return { snapshot: clone(lib) } })
+  }
+
+  function save() {
+    if (saving) return
+    setSaving(true)
+    setErr('')
+    var orchestrator = null
+    var slots = []
+    entries.forEach(function (e) {
+      if (e.kind === 'orchestrator') orchestrator = { agentId: e.agentId, snapshot: e.snapshot }
+      else slots.push({ stageIndex: e.stageIndex, slotId: e.slotId, agentId: e.agentId, snapshot: e.snapshot })
+    })
+    api('/runs/' + encodeURIComponent(run.id) + '/agents', {
+      method: 'PUT',
+      body: { orchestrator: orchestrator, slots: slots },
+    }).then(function () { props.onSaved() }).catch(function (e) {
+      setErr(e.message)
+      setSaving(false)
+    })
+  }
+
+  // ── 左侧：本次运行的 Agent 列表 ──
+  var groups = groupRunAgentEntries(entries, run.stages || [])
+  var listPane = h('div', { style: { flex: '0 0 230px', width: 230, maxHeight: '58vh', overflowY: 'auto', paddingRight: 4 } },
+    h('div', { className: 'wfo-small wfo-muted', style: { marginBottom: 6 } }, '本次运行的 Agent'),
+    groups.map(function (g, gi) {
+      return h('div', { key: 'g' + gi },
+        h('div', { className: 'wfo-small wfo-muted', style: { margin: '10px 0 6px', fontWeight: 600 } }, g.title),
+        g.items.map(function (e) {
+          var active = e.key === selected.key
+          return h('button', {
+            key: e.key, type: 'button',
+            onClick: function () { selectEntry(e.key) },
+            style: {
+              display: 'block', width: '100%', textAlign: 'left', cursor: 'pointer', marginBottom: 6,
+              padding: '8px 10px', borderRadius: 8,
+              border: '1px solid ' + (active ? 'var(--wfo-primary)' : 'var(--wfo-border-split)'),
+              background: active ? 'var(--wfo-primary-bg)' : 'var(--wfo-card)',
+              color: 'var(--wfo-text)',
+            },
+          },
+            h('div', { style: { fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, e.label),
+            h('div', { className: 'wfo-small wfo-muted', style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
+              (e.snapshot.name || '未命名 Agent') + (runAgentModelText(e.snapshot) ? ' · ' + runAgentModelText(e.snapshot) : '')))
+        }))
+    }))
+
+  // ── 右侧：选中 Agent 的配置 ──
+  var providers = (meta.models && meta.models.providers) || []
+  var catalogModels = []
+  providers.forEach(function (p) {
+    (p.models || []).forEach(function (m) {
+      catalogModels.push({ value: p.id + '::' + m.id, label: (p.name || p.id) + ' / ' + m.id })
+    })
+  })
+  var curModel = snap.provider && snap.model ? snap.provider + '::' + snap.model : ''
+  var inCatalog = catalogModels.some(function (o) { return o.value === curModel })
+  var showCustom = customMode || (!!curModel && !inCatalog)
+  var modelOptions = [{ value: '', label: '请选择模型…' }].concat(catalogModels)
+  modelOptions.push({ value: '__custom__', label: '自定义（手动输入 Provider 与模型）' })
+  function onModelChange(v) {
+    if (v === '__custom__') { setCustomMode(true); return }
+    setCustomMode(false)
+    if (!v) { setSnapshot({ provider: '', model: '' }); return }
+    var idx = v.indexOf('::')
+    setSnapshot({ provider: v.slice(0, idx), model: v.slice(idx + 2) })
+  }
+
+  var bindOptions = agents.map(function (a) { return { value: a.id, label: a.name + (a.role ? ' · ' + a.role : '') } })
+  if (!bindOptions.some(function (o) { return o.value === selected.agentId })) {
+    bindOptions.unshift({
+      value: selected.agentId,
+      label: (snap.name || '当前 Agent') + (selected.agentId ? '（已不在 Agent 库）' : '（未绑定）'),
+    })
+  }
+
+  var harnessAvail = {}
+  ;(meta.harnesses || []).forEach(function (hh) { harnessAvail[hh.id] = hh.available })
+  var harnessOptions = HARNESS_OPTIONS.map(function (o) {
+    return { value: o.value, label: o.label + (harnessAvail[o.value] === false ? '（未检测到）' : '') }
+  })
+
+  var editTitle = selected.kind === 'orchestrator'
+    ? '全局调度 Agent'
+    : '阶段「' + selected.stageName + '」 · 槽位「' + selected.slotName + '」'
+
+  var editorPane = h('div', { style: { flex: 1, minWidth: 0, maxHeight: '58vh', overflowY: 'auto', paddingRight: 4 } },
+    h('div', { className: 'wfo-h2', style: { marginBottom: 10 } }, editTitle),
+    h(Field, { label: '绑定已有 Agent', hint: '换绑会以该 Agent 的库配置为起点，仍可在下方覆盖本次运行的参数' },
+      h('div', { className: 'wfo-row' },
+        h(Select, { className: 'wfo-grow', value: selected.agentId || '', onChange: rebind, options: bindOptions }),
+        h(Btn, { size: 'sm', disabled: !findLibAgent(selected.agentId), title: '把下方字段恢复为该 Agent 在 Agent 库中的当前配置', onClick: resetToLibrary }, '恢复为库配置'))),
+    h('div', { className: 'wfo-grid2' },
+      h(Field, { label: '接入 Harness' },
+        h(Select, { value: snap.harness || 'dsh', onChange: function (v) { setSnapshot({ harness: v }) }, options: harnessOptions })),
+      h(Field, { label: '推理强度' },
+        h(Select, { value: snap.reasoningEffort || '', onChange: function (v) { setSnapshot({ reasoningEffort: v }) }, options: REASONING_OPTIONS }))),
+    h(Field, { label: '模型', hint: '优先列出本机探测到的模型，也可手动输入 Provider 与模型 ID' },
+      h('div', { className: 'wfo-row' },
+        h(Select, { className: 'wfo-grow', value: showCustom ? '__custom__' : curModel, onChange: onModelChange, options: modelOptions }),
+        showCustom ? [
+          h(Input, { key: 'p', placeholder: 'Provider（如 tokenbank）', style: { width: 150 }, value: snap.provider || '', onChange: function (e) { setSnapshot({ provider: e.target.value }) } }),
+          h(Input, { key: 'm', placeholder: '模型 ID', style: { width: 190 }, value: snap.model || '', onChange: function (e) { setSnapshot({ model: e.target.value }) } }),
+        ] : null)),
+    (snap.harness || 'dsh') === 'dsh'
+      ? h(Field, { label: 'DSH 执行模式', hint: '直连推理只返回文本、无文件/终端工具；完整 Agent 自带文件/终端/搜索工具并自动免审批' },
+          h(Select, {
+            value: snap.executionMode === 'agent' ? 'agent' : 'direct',
+            onChange: function (v) { setSnapshot({ executionMode: v }) },
+            options: [
+              { value: 'direct', label: '直连推理（无工具）' },
+              { value: 'agent', label: '完整 Agent（文件 / 终端 / 搜索工具）' },
+            ],
+          }))
+      : null,
+    h(Field, { label: '是否继承公共共享上下文' },
+      h('div', { className: 'wfo-row' },
+        h(Toggle, { checked: snap.inheritContext !== false, onChange: function (v) { setSnapshot({ inheritContext: v }) } }),
+        h('span', { className: 'wfo-small wfo-muted' }, snap.inheritContext !== false ? '执行时合并注入公共 AGENTS.md / Skills / MCP' : '不继承公共上下文'))),
+    h(Field, { label: '专属 AGENTS 指令' },
+      h(Textarea, { rows: 5, value: snap.instructions || '', onChange: function (e) { setSnapshot({ instructions: e.target.value }) } })),
+    h(Field, { label: '专属 Skills' },
+      h(SkillPicker, { allSkills: meta.skills || [], value: snap.skills || [], onChange: function (v) { setSnapshot({ skills: v }) } })))
+
+  return h(Modal, {
+    title: '调整本次运行的 Agent 配置',
+    onClose: props.onClose,
+    width: 900,
+    footer: [
+      h(Btn, { key: 'cancel', onClick: props.onClose }, '取消'),
+      h(Btn, { key: 'save', kind: 'primary', disabled: saving, onClick: save }, saving ? '保存中…' : '保存并应用'),
+    ],
+  },
+    h('div', { className: 'wfo-infobox' },
+      '修改只作用于本次运行（不修改 Agent 库与模版）：保存后新启动的阶段、从阶段重跑与阶段矫正对话都使用新配置。'),
+    err ? h('div', { className: 'wfo-errobox' }, err) : null,
+    h('div', { style: { display: 'flex', gap: 16, alignItems: 'flex-start' } }, listPane, editorPane))
 }
 
 

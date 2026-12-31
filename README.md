@@ -3,7 +3,7 @@
 DSH（DeepSeek Harness）多 Agent 协作编排插件：在本地 DSH Web 工作台内提供
 
 - **Agent 管理**：6 个预置 Agent 角色（全局调度 / 技术方案 / 前端开发 / 后端开发 / CR 审查 / 测试验证）、公共共享上下文层（公共 AGENTS.md、公共 Skills、公共 MCP、默认全局调度 Agent）、Harness 状态栏（DSH / Claude Code / Codex CLI / Antigravity / OpenCode / 自定义 CLI，可重新探测）、测试 Agent。
-- **Workflows**：模版广场 + 执行记录；可视化画布与结构化表单双视图编排模版；「使用此模版」发起运行；运行监控（分阶段人工确认、并行槽位、分发指令、日志、工具调用、产出文件、阶段矫正 Agent 对话、从任意阶段重跑、最终交付总结、全局调度时间线）。
+- **Workflows**：模版广场 + 执行记录；可视化画布与结构化表单双视图编排模版；「使用此模版」发起运行；运行监控（分阶段人工确认、并行槽位、分发指令、日志、工具调用、产出文件、阶段矫正 Agent 对话、从任意阶段重跑、最终交付总结、全局调度时间线、运行内「调整 Agent 配置」面板）。
 
 ## 安装与启用
 
@@ -46,6 +46,7 @@ client-src/
   10-agent-page.js    Agent 管理页 + 公共共享上下文层
   20-workflows-page.js 模版广场 / 执行记录 / 模版编辑器（表单 + 画布）/ 使用此模版弹窗
   30-run-monitor.js   运行监控：阶段详情、槽位卡片、确认弹窗、矫正对话、最终总结、时间线
+  35-run-agents-panel.js 运行内 Agent 配置面板：换绑已有 Agent，覆盖模型 / 执行方式 / 上下文
   40-sidebar.js       侧栏入口、Workflow 任务块、主面板注册
 lib/
   seed.js             预置 Agent / 公共 AGENTS.md / 预置 4 阶段模版
@@ -80,6 +81,7 @@ test/                 node --test 单元测试（引擎规则 + API 路由）
 - 确认闸门：`confirm` 仅在 `awaiting_confirmation` 时可用（可带验收备注）；最后阶段确认后运行 `completed` 并写 `finalSummary`；否则进入下一阶段。
 - 阶段矫正 Agent：仅对非 `pending` 阶段开放；运行 `failed/cancelled` 时拒绝；同一阶段 busy 时 409；历史最多 200 条消息；复用会话；上下文包含阶段信息、分发指令、槽位输出、当前产物清单与产出目录。
 - 重跑：运行中不可重跑；`awaiting_confirmation` 下只能从当前待确认阶段重跑（不能回溯）；原模版已删除则拒绝；重跑清空该阶段及之后所有阶段（保留矫正对话历史），不清空工作区已有文件（非破坏性）；有矫正对话进行中时拒绝。
+- 运行内 Agent 配置调整（`updateRunAgents`）：针对单次运行替换全局调度 Agent 或任一阶段槽位的 Agent 快照——`agentId` 变更时以 Agent 库中该 Agent 的配置为底，再合并 `snapshot` 中的执行字段（provider / model / reasoningEffort / harness / executionMode / inheritContext / instructions / skills / mcpServers / cli）。只改本次运行快照，不改 Agent 库与模版；保存后新启动的阶段、从阶段重跑与阶段矫正对话立即使用新配置，已在执行中的槽位不受影响。换绑不存在的 Agent、未知阶段或槽位返回 404，空调整返回 400。每次调整写入全局调度时间线。
 - 中止：`running/awaiting_confirmation` 可中止，运行/阶段/槽位置 `cancelled`，矫正对话复位为 idle。
 - 重启恢复：`running` → `cancelled`（提示「应用重启导致运行中断，可从阶段重跑恢复」）；`awaiting_confirmation` 保持不变；busy 的矫正对话复位。
 - 运行历史最多保留 100 条；运行日志最多 500 条、槽位日志 500 条、槽位工具调用 200 条。
@@ -107,6 +109,7 @@ test/                 node --test 单元测试（引擎规则 + API 路由）
 | `POST /runs/:id/confirm` | `{note?}` 确认当前阶段 |
 | `POST /runs/:id/abort` | 中止运行 |
 | `POST /runs/:id/rerun` | `{stageIndex}` 从指定阶段重跑 |
+| `PUT /runs/:id/agents` | 调整本次运行的 Agent 配置：`{orchestrator?: {agentId?, snapshot?}, slots?: [{stageIndex, slotId, agentId?, snapshot?}]}` |
 | `GET /runs/:id/stages/:idx/messages` | 矫正对话：`{messages, status, error}` |
 | `POST /runs/:id/stages/:idx/messages` | `{text}` 发送矫正消息（busy 时 409） |
 

@@ -235,3 +235,33 @@ test('未知路由 404，非法 JSON 400', async () => {
   assert.equal(bad.status, 400)
   assert.match(bad.body.error, /JSON/)
 })
+
+test('调整运行内 Agent 配置 API：PUT /runs/:id/agents', async () => {
+  const { call, workspace, store } = setup()
+  const started = await call('POST', '/runs', { templateId: 'tpl-full-dev', requirement: '做一个登录页', targetWorkspace: workspace })
+  const runId = started.body.runId
+  await waitRun(call, runId)
+
+  const res = await call('PUT', `/runs/${runId}/agents`, {
+    orchestrator: { agentId: 'agent-tech-doc', snapshot: { provider: 'tokenbank', model: 'Kimi-K3', instructions: '只做调度' } },
+    slots: [{ stageIndex: 0, slotId: 'sl-arch', snapshot: { reasoningEffort: 'low' } }],
+  })
+  assert.equal(res.status, 200)
+  assert.equal(res.body.run.orchestratorAgentId, 'agent-tech-doc')
+  assert.equal(res.body.run.orchestratorSnapshot.model, 'Kimi-K3')
+  assert.equal(res.body.run.orchestratorSnapshot.instructions, '只做调度')
+  const detail = await call('GET', `/runs/${runId}`)
+  assert.equal(detail.body.run.stages[0].slots[0].agentId, 'agent-tech-doc')
+  assert.equal(detail.body.run.stages[0].slots[0].agentSnapshot.reasoningEffort, 'low')
+  // Agent 库未被修改
+  assert.equal(store.state.agents.find(a => a.id === 'agent-tech-doc').model, 'DeepSeek-V4.1-Flash')
+
+  const noChange = await call('PUT', `/runs/${runId}/agents`, {})
+  assert.equal(noChange.status, 400)
+  const missingAgent = await call('PUT', `/runs/${runId}/agents`, { orchestrator: { agentId: 'nope' } })
+  assert.equal(missingAgent.status, 404)
+  const badStage = await call('PUT', `/runs/${runId}/agents`, { slots: [{ stageIndex: 9, slotId: 'x' }] })
+  assert.equal(badStage.status, 404)
+  const missingRun = await call('PUT', '/runs/run-nope/agents', { orchestrator: {} })
+  assert.equal(missingRun.status, 404)
+})

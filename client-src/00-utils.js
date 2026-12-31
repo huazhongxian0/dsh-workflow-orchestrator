@@ -171,6 +171,34 @@ function Btn(props) {
   }, props.icon ? h(Icon, { name: props.icon, size: props.size === 'sm' ? 12 : 14 }) : null, props.children)
 }
 
+/** 悬停提示：在容器内相对定位，鼠标进入后延迟显示，避免遮挡时抖动。 */
+function HoverTip(props) {
+  var state = useState(false)
+  var open = state[0]
+  var setOpen = state[1]
+  var timer = useRef(null)
+  useEffect(function () { return function () { window.clearTimeout(timer.current) } }, [])
+  function show(delay) {
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(function () { setOpen(true) }, delay)
+  }
+  function hide() {
+    window.clearTimeout(timer.current)
+    setOpen(false)
+  }
+  var width = props.width || 280
+  var left = Math.min(Math.max(props.anchorLeft || 0, width / 2 + 4), (props.containerWidth || 600) - width / 2 - 4)
+  return h('span', {
+    className: 'wfo-hovertip-trigger', tabIndex: 0,
+    onMouseEnter: function () { show(150) }, onMouseLeave: hide,
+    onFocus: function () { show(0) }, onBlur: hide,
+  }, props.children, open ? h('span', {
+    className: 'wfo-hovertip' + (props.placement === 'top' ? ' wfo-hovertip-top' : ''),
+    style: { left: left, width: width },
+    role: 'tooltip',
+  }, props.children && props.tip) : null)
+}
+
 function IconBtn(props) {
   return h('button', {
     type: 'button', className: 'wfo-iconbtn' + (props.danger ? ' wfo-iconbtn-danger' : '') + (props.active ? ' active' : ''),

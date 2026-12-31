@@ -22,7 +22,7 @@ function setup(fake) {
 function makeFake(overrides = {}) {
   const calls = []
   const invokeAgent = async (opts) => {
-    calls.push({ agent: opts.agent.id, prompt: opts.prompt })
+    calls.push({ agent: opts.agent.id, model: opts.agent.model, instructions: opts.agent.instructions, prompt: opts.prompt })
     await sleep(overrides.delay ?? 5)
     if (overrides.fail?.(opts)) throw new Error(overrides.fail(opts))
     const p = opts.prompt
@@ -275,6 +275,54 @@ test('从已完成运行的中间阶段重跑会重置后续阶段', async () =>
   assert.equal(run.stages[2].status, 'pending')
   assert.equal(run.stages[3].status, 'pending')
   assert.equal(run.finalSummary, '')
+})
+
+test('调整运行内 Agent 配置：换绑已有 Agent、覆盖模型与上下文，重跑使用新快照', async () => {
+  const fake = makeFake()
+  const { engine, workspace, store } = setup(fake)
+  const run = engine.startRun(START(workspace))
+  await waitSettled(engine, run.id)
+  assert.equal(run.status, 'awaiting_confirmation')
+
+  const libDoc = store.state.agents.find(a => a.id === 'agent-tech-doc')
+  engine.updateRunAgents(run.id, {
+    orchestrator: {
+      agentId: 'agent-tech-doc',
+      snapshot: { provider: 'tokenbank', model: 'Kimi-K3', instructions: '只做调度', reasoningEffort: 'high', inheritContext: false },
+    },
+    slots: [{ stageIndex: 0, slotId: 'sl-arch', agentId: 'agent-cr', snapshot: { model: 'Kimi-K3' } }],
+  })
+  assert.equal(run.orchestratorAgentId, 'agent-tech-doc')
+  assert.equal(run.orchestratorAgentName, '技术方案 Agent')
+  assert.equal(run.orchestratorSnapshot.provider, 'tokenbank')
+  assert.equal(run.orchestratorSnapshot.model, 'Kimi-K3')
+  assert.equal(run.orchestratorSnapshot.instructions, '只做调度')
+  assert.equal(run.orchestratorSnapshot.reasoningEffort, 'high')
+  assert.equal(run.orchestratorSnapshot.inheritContext, false)
+  // 未覆盖的字段沿用 Agent 库配置；Agent 库与模版本身不被修改
+  assert.equal(run.orchestratorSnapshot.role, libDoc.role)
+  assert.equal(libDoc.model, 'DeepSeek-V4.1-Flash')
+  assert.equal(run.stages[0].slots[0].agentId, 'agent-cr')
+  assert.equal(run.stages[0].slots[0].agentName, 'CR 审查 Agent')
+  assert.equal(run.stages[0].slots[0].agentSnapshot.model, 'Kimi-K3')
+  assert.ok(run.logs.some(l => l.message.includes('已调整本次运行的 Agent 配置')))
+
+  // 重跑后规划与槽位调用都使用新快照
+  fake.calls.length = 0
+  engine.rerunFromStage(run.id, 0)
+  await waitSettled(engine, run.id)
+  assert.equal(fake.calls[0].agent, 'agent-tech-doc')
+  assert.equal(fake.calls[0].model, 'Kimi-K3')
+  assert.equal(fake.calls[0].instructions, '只做调度')
+  assert.equal(fake.calls[1].agent, 'agent-cr')
+  assert.equal(fake.calls[1].model, 'Kimi-K3')
+
+  // 校验错误
+  assert.throws(() => engine.updateRunAgents(run.id, {}), /没有可更新的 Agent 配置/)
+  assert.throws(() => engine.updateRunAgents(run.id, { orchestrator: { agentId: 'nope' } }), /要换绑的 Agent 不存在/)
+  assert.throws(() => engine.updateRunAgents(run.id, { slots: [{ stageIndex: 99, slotId: 'x' }] }), /阶段不存在/)
+  assert.throws(() => engine.updateRunAgents(run.id, { slots: [{ stageIndex: 0, slotId: 'nope' }] }), /不存在槽位/)
+  assert.throws(() => engine.updateRunAgents('run-nope', { orchestrator: {} }), /运行记录不存在/)
 })
 
 test('重启恢复：running → cancelled，awaiting_confirmation 保持，矫正 busy → idle', () => {
