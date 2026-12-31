@@ -8,15 +8,16 @@ import { StateStore } from '../lib/store.js'
 import { seedState } from '../lib/seed.js'
 import { Engine } from '../lib/engine.js'
 import { registerApi } from '../lib/api.js'
+import { fixtureState } from './fixtures.mjs'
 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const BASE = '/dsh-workflow-orchestrator/api'
 
-function setup() {
+function setup(stateFactory = fixtureState) {
   const dataDir = mkdtempSync(join(tmpdir(), 'wfo-api-'))
   const workspace = mkdtempSync(join(tmpdir(), 'wfo-api-ws-'))
   const store = new StateStore(dataDir)
-  store.load(seedState)
+  store.load(stateFactory)
   const invokeAgent = async (opts) => {
     await sleep(2)
     const p = opts.prompt
@@ -32,7 +33,7 @@ function setup() {
   const harness = {
     getHarnesses: async () => [{ id: 'dsh', name: 'DeepSeek Harness', available: true, version: '0.2.3' }],
     probeHarnesses: async () => [{ id: 'dsh', name: 'DeepSeek Harness', available: true, version: '0.2.3' }],
-    listModelCatalog: async () => ({ providers: [{ id: 'tokenbank', name: 'TokenBank', models: [{ id: 'DeepSeek-V4.1-Flash', name: 'DeepSeek-V4.1-Flash' }] }] }),
+    listModelCatalog: async () => ({ providers: [{ id: 'mock-provider', name: 'MockProvider', models: [{ id: 'mock-model-v1', name: 'mock-model-v1' }] }] }),
     scanSkills: () => [{ id: 'agents:x', source: 'agents', name: 'x', description: '', path: '/tmp/x' }],
     listWorkspaces: () => [{ path: workspace, title: 'ws', updatedAt: '' }],
     home: workspace,
@@ -75,12 +76,22 @@ async function waitRun(call, runId) {
   throw new Error('run did not settle')
 }
 
+test('首次安装默认空业务数据（无预置模版与 Agent）', async () => {
+  const { call } = setup(seedState)
+  assert.deepEqual((await call('GET', '/agents')).body.agents, [])
+  assert.deepEqual((await call('GET', '/templates')).body.templates, [])
+  assert.deepEqual((await call('GET', '/runs')).body.runs, [])
+  const sc = (await call('GET', '/shared-context')).body.sharedContext
+  assert.equal(sc.agentsMd, '')
+  assert.equal(sc.defaultOrchestratorAgentId, '')
+})
+
 test('meta / probe / summary', async () => {
   const { call } = setup()
   const meta = await call('GET', '/meta')
   assert.equal(meta.status, 200)
   assert.equal(meta.body.harnesses.length, 1)
-  assert.equal(meta.body.models.providers[0].id, 'tokenbank')
+  assert.equal(meta.body.models.providers[0].id, 'mock-provider')
   assert.equal(meta.body.skills[0].id, 'agents:x')
 
   const probe = await call('POST', '/probe')
@@ -93,9 +104,9 @@ test('meta / probe / summary', async () => {
 })
 
 test('Agent CRUD 与校验', async () => {
-  const { call } = setup()
+  const { call } = setup(seedState)
   const list = await call('GET', '/agents')
-  assert.equal(list.body.agents.length, 6)
+  assert.equal(list.body.agents.length, 0)
 
   const created = await call('POST', '/agents', { name: '我的 Agent', harness: 'claude-code', model: 'claude-sonnet-4-6' })
   assert.equal(created.status, 200)
@@ -112,40 +123,44 @@ test('Agent CRUD 与校验', async () => {
 
   const del = await call('DELETE', `/agents/${id}`)
   assert.equal(del.status, 200)
-  assert.equal((await call('GET', '/agents')).body.agents.length, 6)
+  assert.equal((await call('GET', '/agents')).body.agents.length, 0)
 
   const missing = await call('PUT', '/agents/nope', { name: 'x' })
   assert.equal(missing.status, 404)
 })
 
 test('公共共享上下文读写', async () => {
-  const { call } = setup()
+  const { call } = setup(seedState)
   const got = await call('GET', '/shared-context')
-  assert.match(got.body.sharedContext.agentsMd, /公共共享上下文复用层/)
-  assert.equal(got.body.sharedContext.defaultOrchestratorAgentId, 'agent-orchestrator')
+  assert.equal(got.body.sharedContext.agentsMd, '')
+  assert.equal(got.body.sharedContext.defaultOrchestratorAgentId, '')
 
   const put = await call('PUT', '/shared-context', {
     agentsMd: '新的公共规范',
     skills: ['agents:a', 'agents:a', 'claude:b'],
     mcpServers: [{ name: 'fs', transport: 'stdio', command: 'npx', args: '-y fs', enabled: true }],
-    defaultOrchestratorAgentId: 'agent-tech-doc',
+    defaultOrchestratorAgentId: 'agent-planner',
   })
   assert.equal(put.status, 200)
   assert.equal(put.body.sharedContext.agentsMd, '新的公共规范')
   assert.deepEqual(put.body.sharedContext.skills, ['agents:a', 'claude:b'])
   assert.equal(put.body.sharedContext.mcpServers[0].transport, 'stdio')
-  assert.equal(put.body.sharedContext.defaultOrchestratorAgentId, 'agent-tech-doc')
+  assert.equal(put.body.sharedContext.defaultOrchestratorAgentId, 'agent-planner')
 })
 
-test('模版 CRUD：新增带默认两阶段骨架、复制、删除', async () => {
-  const { call } = setup()
+test('模版 CRUD：新增带默认单阶段空白骨架、复制、删除', async () => {
+  const { call } = setup(seedState)
   const created = await call('POST', '/templates')
   assert.equal(created.status, 200)
   const tpl = created.body.template
-  assert.equal(tpl.stages.length, 2)
+  assert.equal(tpl.name, '未命名模版')
+  assert.equal(tpl.stages.length, 1)
+  assert.equal(tpl.stages[0].name, '阶段 1')
   assert.equal(tpl.stages[0].slots.length, 1)
-  assert.equal(tpl.stages[1].parallel, true)
-  assert.equal(tpl.stages[1].slots.length, 2)
+  assert.equal(tpl.stages[0].slots[0].agentId, '')
+
+  const badName = await call('POST', '/templates', { name: '   ' })
+  assert.equal(badName.status, 400)
 
   const updated = await call('PUT', `/templates/${tpl.id}`, { ...tpl, name: '改名的模版', tags: 'a，b, a' })
   assert.equal(updated.body.template.name, '改名的模版')
@@ -158,15 +173,15 @@ test('模版 CRUD：新增带默认两阶段骨架、复制、删除', async () 
 
   const del = await call('DELETE', `/templates/${tpl.id}`)
   assert.equal(del.status, 200)
-  assert.equal((await call('GET', '/templates')).body.templates.length, 2)
+  assert.equal((await call('GET', '/templates')).body.templates.length, 1)
 })
 
 test('运行生命周期 API：发起 → 待确认 → 矫正对话 → 确认 → 完成；错误状态码', async () => {
   const { call, workspace } = setup()
-  const noReq = await call('POST', '/runs', { templateId: 'tpl-full-dev', requirement: '', targetWorkspace: workspace })
+  const noReq = await call('POST', '/runs', { templateId: 'tpl-sample', requirement: '', targetWorkspace: workspace })
   assert.equal(noReq.status, 400)
 
-  const started = await call('POST', '/runs', { templateId: 'tpl-full-dev', requirement: '做一个登录页', targetWorkspace: workspace })
+  const started = await call('POST', '/runs', { templateId: 'tpl-sample', requirement: '做一个登录页', targetWorkspace: workspace })
   assert.equal(started.status, 200)
   const runId = started.body.runId
 
@@ -238,23 +253,23 @@ test('未知路由 404，非法 JSON 400', async () => {
 
 test('调整运行内 Agent 配置 API：PUT /runs/:id/agents', async () => {
   const { call, workspace, store } = setup()
-  const started = await call('POST', '/runs', { templateId: 'tpl-full-dev', requirement: '做一个登录页', targetWorkspace: workspace })
+  const started = await call('POST', '/runs', { templateId: 'tpl-sample', requirement: '做一个登录页', targetWorkspace: workspace })
   const runId = started.body.runId
   await waitRun(call, runId)
 
   const res = await call('PUT', `/runs/${runId}/agents`, {
-    orchestrator: { agentId: 'agent-tech-doc', snapshot: { provider: 'tokenbank', model: 'Kimi-K3', instructions: '只做调度' } },
-    slots: [{ stageIndex: 0, slotId: 'sl-arch', snapshot: { reasoningEffort: 'low' } }],
+    orchestrator: { agentId: 'agent-planner', snapshot: { provider: 'alt-provider', model: 'alt-model', instructions: '只做调度' } },
+    slots: [{ stageIndex: 0, slotId: 'sl-plan', snapshot: { reasoningEffort: 'low' } }],
   })
   assert.equal(res.status, 200)
-  assert.equal(res.body.run.orchestratorAgentId, 'agent-tech-doc')
-  assert.equal(res.body.run.orchestratorSnapshot.model, 'Kimi-K3')
+  assert.equal(res.body.run.orchestratorAgentId, 'agent-planner')
+  assert.equal(res.body.run.orchestratorSnapshot.model, 'alt-model')
   assert.equal(res.body.run.orchestratorSnapshot.instructions, '只做调度')
   const detail = await call('GET', `/runs/${runId}`)
-  assert.equal(detail.body.run.stages[0].slots[0].agentId, 'agent-tech-doc')
+  assert.equal(detail.body.run.stages[0].slots[0].agentId, 'agent-planner')
   assert.equal(detail.body.run.stages[0].slots[0].agentSnapshot.reasoningEffort, 'low')
   // Agent 库未被修改
-  assert.equal(store.state.agents.find(a => a.id === 'agent-tech-doc').model, 'DeepSeek-V4.1-Flash')
+  assert.equal(store.state.agents.find(a => a.id === 'agent-planner').model, 'mock-model-v1')
 
   const noChange = await call('PUT', `/runs/${runId}/agents`, {})
   assert.equal(noChange.status, 400)

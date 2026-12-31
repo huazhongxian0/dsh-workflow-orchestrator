@@ -1,20 +1,21 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, writeFileSync, readdirSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { StateStore } from '../lib/store.js'
 import { seedState } from '../lib/seed.js'
 import { Engine, UserError, scanArtifacts } from '../lib/engine.js'
 import { parsePlannerOutput, buildSystemPrompt } from '../lib/prompts.js'
+import { fixtureState } from './fixtures.mjs'
 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
-function setup(fake) {
+function setup(fake, stateFactory = fixtureState) {
   const dataDir = mkdtempSync(join(tmpdir(), 'wfo-test-'))
   const workspace = mkdtempSync(join(tmpdir(), 'wfo-ws-'))
   const store = new StateStore(dataDir)
-  store.load(seedState)
+  store.load(stateFactory)
   const engine = new Engine({ store, invokeAgent: fake.invokeAgent, dataDir })
   return { dataDir, workspace, store, engine }
 }
@@ -79,9 +80,19 @@ async function waitCorrection(engine, runId, idx) {
 }
 
 const START = workspace => ({
-  templateId: 'tpl-full-dev',
+  templateId: 'tpl-sample',
   requirement: '实现一个简单的待办事项接口',
   targetWorkspace: workspace,
+})
+
+test('首次启动默认空白初始状态：不预置任何业务模版或 Agent', () => {
+  const fake = makeFake()
+  const { store } = setup(fake, seedState)
+  assert.deepEqual(store.state.agents, [])
+  assert.deepEqual(store.state.templates, [])
+  assert.deepEqual(store.state.runs, [])
+  assert.equal(store.state.sharedContext.agentsMd, '')
+  assert.equal(store.state.sharedContext.defaultOrchestratorAgentId, '')
 })
 
 test('完整流程：4 个阶段逐段等待确认并以最终交付总结完成', async () => {
@@ -89,19 +100,19 @@ test('完整流程：4 个阶段逐段等待确认并以最终交付总结完成
   const { engine, workspace, store } = setup(fake)
   const run = engine.startRun(START(workspace))
   assert.equal(run.status, 'running')
-  assert.equal(run.title, '全流程研发协作（文档 ⇒ 并行开发 ⇒ 联调/CR ⇒ 测试） · 实现一个简单的待办事项接口')
+  assert.equal(run.title, '四阶段测试工作流 · 实现一个简单的待办事项接口')
 
   await waitSettled(engine, run.id)
   assert.equal(run.status, 'awaiting_confirmation')
   assert.equal(run.stages[0].status, 'awaiting_confirmation')
   assert.equal(run.stages[0].slots[0].status, 'completed')
   assert.equal(run.stages[0].dispatchPlan, '测试调度规划')
-  assert.equal(run.stages[0].slots[0].dispatchPrompt, '执行槽位 sl-arch 的任务')
+  assert.equal(run.stages[0].slots[0].dispatchPrompt, '执行槽位 sl-plan 的任务')
   assert.equal(run.stages[0].artifacts.length, 1)
-  assert.equal(run.stages[0].artifacts[0].path, 'out-agent-tech-doc.md')
+  assert.equal(run.stages[0].artifacts[0].path, 'out-agent-planner.md')
   assert.equal(run.stages[1].status, 'pending')
 
-  // 确认第 1 阶段 → 进入并行「开发」阶段
+  // 确认第 1 阶段 → 进入并行「并行执行」阶段
   engine.confirmRun(run.id, '方案没问题')
   assert.equal(run.status, 'running')
   assert.equal(run.currentStageIndex, 1)
@@ -109,12 +120,12 @@ test('完整流程：4 个阶段逐段等待确认并以最终交付总结完成
   assert.equal(run.status, 'awaiting_confirmation')
   assert.equal(run.stages[0].status, 'completed')
   assert.equal(run.stages[0].acceptanceNote, '方案没问题')
-  const dev = run.stages[1]
-  assert.equal(dev.parallel, true)
-  assert.equal(dev.status, 'awaiting_confirmation')
-  assert.equal(dev.slots.every(s => s.status === 'completed'), true)
-  assert.equal(dev.artifacts.length, 2)
-  assert.equal(dev.summary, '阶段汇总 from agent-orchestrator')
+  const execStage = run.stages[1]
+  assert.equal(execStage.parallel, true)
+  assert.equal(execStage.status, 'awaiting_confirmation')
+  assert.equal(execStage.slots.every(s => s.status === 'completed'), true)
+  assert.equal(execStage.artifacts.length, 2)
+  assert.equal(execStage.summary, '阶段汇总 from agent-orchestrator')
 
   engine.confirmRun(run.id)
   await waitSettled(engine, run.id)
@@ -128,7 +139,7 @@ test('完整流程：4 个阶段逐段等待确认并以最终交付总结完成
   engine.confirmRun(run.id)
   assert.equal(run.status, 'completed')
   // 最后阶段是单槽位阶段：阶段汇总直接取槽位输出
-  assert.equal(run.finalSummary, '槽位输出 by agent-qa')
+  assert.equal(run.finalSummary, '槽位输出 by agent-verifier')
   assert.ok(run.logs.some(l => l.message.includes('工作流已完成')))
   assert.ok(store.state.runs.length === 1)
 })
@@ -142,7 +153,7 @@ test('调度规划失败 / 无法解析时降级为按槽位职责直发', async
     assert.equal(run.status, 'awaiting_confirmation', planMode)
     assert.match(run.stages[0].dispatchPlan, /已降级/)
     const prompt = run.stages[0].slots[0].dispatchPrompt
-    assert.match(prompt, /【你的分工】架构设计/)
+    assert.match(prompt, /【你的分工】方案撰写/)
     assert.match(prompt, /实现一个简单的待办事项接口/)
     assert.ok(run.logs.some(l => l.level === 'warn' && l.message.includes('降级')))
   }
@@ -150,7 +161,7 @@ test('调度规划失败 / 无法解析时降级为按槽位职责直发', async
 
 test('槽位失败 → 阶段与运行 failed，可重跑恢复；阶段汇总失败用槽位拼接兜底', async () => {
   let failSlot = true
-  const fake = makeFake({ fail: (opts) => (failSlot && opts.prompt.includes('执行槽位 sl-arch')) ? '模型 401' : undefined })
+  const fake = makeFake({ fail: (opts) => (failSlot && opts.prompt.includes('执行槽位 sl-plan')) ? '模型 401' : undefined })
   const { engine, workspace } = setup(fake)
   const run = engine.startRun(START(workspace))
   await waitSettled(engine, run.id)
@@ -158,7 +169,7 @@ test('槽位失败 → 阶段与运行 failed，可重跑恢复；阶段汇总�
   assert.equal(run.stages[0].status, 'failed')
   assert.equal(run.stages[0].slots[0].status, 'failed')
   assert.match(run.stages[0].slots[0].error, /模型 401/)
-  assert.match(run.error, /阶段「技术文档」执行失败/)
+  assert.match(run.error, /阶段「方案设计」执行失败/)
   // 失败状态下矫正对话不可用
   assert.throws(() => engine.correctionSend(run.id, 0, 'hi'), UserError)
   // 重跑
@@ -177,10 +188,10 @@ test('阶段汇总失败时使用槽位输出拼接兜底', async () => {
   await waitSettled(engine, run.id)
   engine.confirmRun(run.id)
   await waitSettled(engine, run.id)
-  const dev = run.stages[1]
-  assert.equal(dev.status, 'awaiting_confirmation')
-  assert.match(dev.summary, /【前端开发】/)
-  assert.match(dev.summary, /【后端开发】/)
+  const execStage = run.stages[1]
+  assert.equal(execStage.status, 'awaiting_confirmation')
+  assert.match(execStage.summary, /【子任务 A】/)
+  assert.match(execStage.summary, /【子任务 B】/)
   assert.ok(run.logs.some(l => l.level === 'warn' && l.message.includes('兜底')))
 })
 
@@ -284,38 +295,38 @@ test('调整运行内 Agent 配置：换绑已有 Agent、覆盖模型与上下�
   await waitSettled(engine, run.id)
   assert.equal(run.status, 'awaiting_confirmation')
 
-  const libDoc = store.state.agents.find(a => a.id === 'agent-tech-doc')
+  const libPlanner = store.state.agents.find(a => a.id === 'agent-planner')
   engine.updateRunAgents(run.id, {
     orchestrator: {
-      agentId: 'agent-tech-doc',
-      snapshot: { provider: 'tokenbank', model: 'Kimi-K3', instructions: '只做调度', reasoningEffort: 'high', inheritContext: false },
+      agentId: 'agent-planner',
+      snapshot: { provider: 'alt-provider', model: 'alt-model', instructions: '只做调度', reasoningEffort: 'high', inheritContext: false },
     },
-    slots: [{ stageIndex: 0, slotId: 'sl-arch', agentId: 'agent-cr', snapshot: { model: 'Kimi-K3' } }],
+    slots: [{ stageIndex: 0, slotId: 'sl-plan', agentId: 'agent-reviewer', snapshot: { model: 'alt-model' } }],
   })
-  assert.equal(run.orchestratorAgentId, 'agent-tech-doc')
-  assert.equal(run.orchestratorAgentName, '技术方案 Agent')
-  assert.equal(run.orchestratorSnapshot.provider, 'tokenbank')
-  assert.equal(run.orchestratorSnapshot.model, 'Kimi-K3')
+  assert.equal(run.orchestratorAgentId, 'agent-planner')
+  assert.equal(run.orchestratorAgentName, '规划 Agent')
+  assert.equal(run.orchestratorSnapshot.provider, 'alt-provider')
+  assert.equal(run.orchestratorSnapshot.model, 'alt-model')
   assert.equal(run.orchestratorSnapshot.instructions, '只做调度')
   assert.equal(run.orchestratorSnapshot.reasoningEffort, 'high')
   assert.equal(run.orchestratorSnapshot.inheritContext, false)
   // 未覆盖的字段沿用 Agent 库配置；Agent 库与模版本身不被修改
-  assert.equal(run.orchestratorSnapshot.role, libDoc.role)
-  assert.equal(libDoc.model, 'DeepSeek-V4.1-Flash')
-  assert.equal(run.stages[0].slots[0].agentId, 'agent-cr')
-  assert.equal(run.stages[0].slots[0].agentName, 'CR 审查 Agent')
-  assert.equal(run.stages[0].slots[0].agentSnapshot.model, 'Kimi-K3')
+  assert.equal(run.orchestratorSnapshot.role, libPlanner.role)
+  assert.equal(libPlanner.model, 'mock-model-v1')
+  assert.equal(run.stages[0].slots[0].agentId, 'agent-reviewer')
+  assert.equal(run.stages[0].slots[0].agentName, '审查 Agent')
+  assert.equal(run.stages[0].slots[0].agentSnapshot.model, 'alt-model')
   assert.ok(run.logs.some(l => l.message.includes('已调整本次运行的 Agent 配置')))
 
   // 重跑后规划与槽位调用都使用新快照
   fake.calls.length = 0
   engine.rerunFromStage(run.id, 0)
   await waitSettled(engine, run.id)
-  assert.equal(fake.calls[0].agent, 'agent-tech-doc')
-  assert.equal(fake.calls[0].model, 'Kimi-K3')
+  assert.equal(fake.calls[0].agent, 'agent-planner')
+  assert.equal(fake.calls[0].model, 'alt-model')
   assert.equal(fake.calls[0].instructions, '只做调度')
-  assert.equal(fake.calls[1].agent, 'agent-cr')
-  assert.equal(fake.calls[1].model, 'Kimi-K3')
+  assert.equal(fake.calls[1].agent, 'agent-reviewer')
+  assert.equal(fake.calls[1].model, 'alt-model')
 
   // 校验错误
   assert.throws(() => engine.updateRunAgents(run.id, {}), /没有可更新的 Agent 配置/)
@@ -329,7 +340,6 @@ test('重启恢复：running → cancelled，awaiting_confirmation 保持，矫�
   const fake = makeFake()
   const { engine, workspace, store, dataDir } = setup(fake)
   const started = engine.startRun(START(workspace))
-  // 手工构造快照状态：一个 running 的运行、一个待确认的运行、busy 矫正
   const running = structuredClone(started)
   running.id = 'run-running-1'
   running.status = 'running'
@@ -373,17 +383,17 @@ test('执行记录上限 100 条；summary 计数正确', async () => {
   assert.equal(summary.counts.running, 0)
   assert.equal(summary.counts.history, 99)
   assert.equal(summary.latestRun.id, run.id)
-  assert.equal(summary.latestRun.currentStageName, '技术文档')
+  assert.equal(summary.latestRun.currentStageName, '方案设计')
 })
 
 test('校验：缺少模版/需求/工作区/绑定 Agent 时报错', () => {
   const fake = makeFake()
   const { engine, workspace } = setup(fake)
   assert.throws(() => engine.startRun({ templateId: 'nope', requirement: 'x', targetWorkspace: workspace }), /模版不存在/)
-  assert.throws(() => engine.startRun({ templateId: 'tpl-full-dev', requirement: '', targetWorkspace: workspace }), /需求/)
-  assert.throws(() => engine.startRun({ templateId: 'tpl-full-dev', requirement: 'x', targetWorkspace: 'relative/path' }), /绝对路径/)
-  assert.throws(() => engine.startRun({ templateId: 'tpl-full-dev', requirement: 'x', targetWorkspace: '/no/such/dir/xyz' }), /不存在/)
-  engine.state.agents = engine.state.agents.filter(a => a.id !== 'agent-fe-dev')
+  assert.throws(() => engine.startRun({ templateId: 'tpl-sample', requirement: '', targetWorkspace: workspace }), /需求/)
+  assert.throws(() => engine.startRun({ templateId: 'tpl-sample', requirement: 'x', targetWorkspace: 'relative/path' }), /绝对路径/)
+  assert.throws(() => engine.startRun({ templateId: 'tpl-sample', requirement: 'x', targetWorkspace: '/no/such/dir/xyz' }), /不存在/)
+  engine.state.agents = engine.state.agents.filter(a => a.id !== 'agent-worker-a')
   assert.throws(() => engine.startRun(START(workspace)), /绑定的 Agent 不存在/)
 })
 

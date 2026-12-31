@@ -2,15 +2,15 @@
 
 DSH（DeepSeek Harness）多 Agent 协作编排插件：在本地 DSH Web 工作台内提供
 
-- **Agent 管理**：6 个预置 Agent 角色（全局调度 / 技术方案 / 前端开发 / 后端开发 / CR 审查 / 测试验证）、公共共享上下文层（公共 AGENTS.md、公共 Skills、公共 MCP、默认全局调度 Agent）、Harness 状态栏（DSH / Claude Code / Codex CLI / Antigravity / OpenCode / 自定义 CLI，可重新探测）、测试 Agent。
+- **Agent 管理**：自定义可复用的 Agent 角色库、公共共享上下文层（公共 AGENTS.md、公共 Skills、公共 MCP、默认全局调度 Agent）、Harness 状态栏（DSH / Claude Code / Codex CLI / Antigravity / OpenCode / 自定义 CLI，可重新探测）、测试 Agent。
 - **Workflows**：模版广场 + 执行记录；可视化画布与结构化表单双视图编排模版；「使用此模版」发起运行；运行监控（分阶段人工确认、并行槽位、分发指令、日志、工具调用、产出文件、阶段矫正 Agent 对话、从任意阶段重跑、最终交付总结、全局调度时间线、运行内「调整 Agent 配置」面板）。
 
 ## 安装与启用
 
-插件已通过 DSH 插件命令安装到 `web` profile：
+在插件根目录下，通过 DSH 插件命令安装到 `web` profile：
 
 ```bash
-dsh plugin --profile web add /Users/yiyihu/Desktop/Items/dsh-workflow-orchestrator
+dsh plugin --profile web add .
 ```
 
 安装会做两件事：在 `~/.dsh/profiles/web/package.json` 写入依赖（`link:` 指向本目录）并把包名加入 `dsh.profile.bundles`；插件自带的 `cordis.patch.yml` 向配置中插入一行 `id: workflow-orchestrator` 的插件。
@@ -23,7 +23,7 @@ dsh plugin --profile web add /Users/yiyihu/Desktop/Items/dsh-workflow-orchestrat
 
 | 路径 | 说明 |
 | --- | --- |
-| `state.json` | 全部业务状态：agents / sharedContext / templates / runs（首次启动由 `lib/seed.js` 写入预置配置） |
+| `state.json` | 全部本地业务状态：agents / sharedContext / templates / runs（首次启动由 `lib/seed.js` 初始化为空白状态，不内置业务模版或 Agent） |
 | `workspaces/<runId>/NN-阶段名/` | 每次运行的工作区，每个阶段一个 `NN-阶段名` 目录，槽位 Agent 在此落盘产出；删除运行记录时保留 |
 | `harness-cache.json` | Harness 探测结果缓存（5 分钟 TTL） |
 | `isolated-homes/<agentId>/` | 勾选「隔离配置目录」的 Agent 的独立配置目录 |
@@ -49,7 +49,7 @@ client-src/
   35-run-agents-panel.js 运行内 Agent 配置面板：换绑已有 Agent，覆盖模型 / 执行方式 / 上下文
   40-sidebar.js       侧栏入口、Workflow 任务块、主面板注册
 lib/
-  seed.js             预置 Agent / 公共 AGENTS.md / 预置 4 阶段模版
+  seed.js             首次启动时的空白初始状态工厂
   store.js            StateStore：state.json 读写（防抖 + 原子写入）、字段归一化
   engine.js           运行引擎：启动、阶段规划、并行/串行槽位、汇总、产物扫描、确认、中止、重跑、矫正对话、重启恢复
   executor.js         Agent 执行适配器：DSH 直连推理 / DSH headless 完整 Agent / Claude Code / Codex CLI / OpenCode / Antigravity / 自定义 CLI
@@ -100,7 +100,7 @@ test/                 node --test 单元测试（引擎规则 + API 路由）
 | `PUT /agents/:id` · `DELETE /agents/:id` | 更新 / 删除（已有运行与模版持有快照，不受影响） |
 | `POST /agents/:id/test` | 测试 Agent：`{prompt, cwd?}` → `{ok, text, sessionId, logs, toolCalls, durationMs, error?}` |
 | `GET /shared-context` · `PUT /shared-context` | 公共共享上下文（`agentsMd`, `skills`, `mcpServers`, `defaultOrchestratorAgentId`） |
-| `GET /templates` · `POST /templates` | 列表 / 新建（不带 `stages` 时生成两阶段骨架：技术文档 1 槽位 + 开发 2 槽位并行） |
+| `GET /templates` · `POST /templates` | 列表 / 新建（不带 `stages` 时生成单阶段单槽位空白骨架） |
 | `GET/PUT/DELETE /templates/:id` | 详情 / 更新 / 删除 |
 | `POST /templates/:id/duplicate` | 复制（名称加「（副本）」，重新生成 id） |
 | `GET /runs` | 执行记录列表（含阶段名、并行标记、进度、调度 Agent 名） |
@@ -115,11 +115,9 @@ test/                 node --test 单元测试（引擎规则 + API 路由）
 
 错误统一返回 `{ok: false, error: string}`，业务校验错误 4xx，未知路由 404。
 
-## 预置配置与对产品画像的适配说明
+## 数据与扩展说明
 
-- 6 个 Agent 的名称、角色、描述、颜色、指令、Skills（测试验证 Agent 带 `agents:life-marketing-test-cases`）、CLI 选项与公共 AGENTS.md 文本、预置模版「全流程研发协作（文档 ⇒ 并行开发 ⇒ 联调/CR ⇒ 测试）」的四阶段拓扑均按产品画像写入 `lib/seed.js`。
-- 画像中的模型路由 `traex / DeepSeek-V4.1-Flash-1214` 在本机 DSH web profile 的模型目录中不存在，预置 Agent 因此改用本机实际存在的 `tokenbank / DeepSeek-V4.1-Flash`（其余字段不变）。可在 Agent 编辑器中随时切换 provider/model。
-- 本机 `tokenbank` 账户当前返回 `402 Account balance exhausted`，真实运行验证使用了本机可用的 `kimi-coding / kimi-for-coding` 临时 Agent（验证后已清理）。
+- **业务数据与插件代码解耦**：Agent 角色配置、公共共享上下文与 Workflow 模版均属于本地业务数据，仅保存在本机数据目录（默认 `~/.dsh/workflow-orchestrator/state.json`），插件代码不预置或携带任何具体业务模版与 Agent。
 - Skills 与 MCP 配置当前作为提示词提示（可用专属 Skills 列表）与配置保存，不直接注入到模型工具列表；DSH 直连推理模式本身不带工具。
 
 ## 开发
@@ -127,7 +125,7 @@ test/                 node --test 单元测试（引擎规则 + API 路由）
 ```bash
 pnpm install                 # 安装 @deepseek-ai/schemastery（peer: @deepseek-ai/cordis 由 DSH 提供）
 npm run build:client         # 拼接 client-src/*.js → client.js（并做 node --check 语法检查）
-npm test                     # node --test test/*.test.mjs，共 19 个用例
+npm test                     # node --test test/*.test.mjs，共 23 个用例
 ```
 
 测试不依赖真实模型：`test/engine.test.mjs` 用假的 `invokeAgent` 覆盖阶段流转、并行、失败、确认、中止、重跑、矫正对话、恢复等规则；`test/api.test.mjs` 用假的 webServer 覆盖路由与校验。

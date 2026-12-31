@@ -1001,7 +1001,7 @@ function AgentEditor(props) {
         h('div', { className: 'wfo-row' },
           h(Select, { className: 'wfo-grow', value: modelValue, onChange: onModelChange, options: modelOptions }),
           customModel ? [
-            h(Input, { key: 'p', placeholder: 'Provider（如 tokenbank）', style: { width: 150 }, value: draft.provider || '', onChange: function (e) { set({ provider: e.target.value }) } }),
+            h(Input, { key: 'p', placeholder: 'Provider（如 openai）', style: { width: 150 }, value: draft.provider || '', onChange: function (e) { set({ provider: e.target.value }) } }),
             h(Input, { key: 'm', placeholder: '模型 ID', style: { width: 190 }, value: draft.model || '', onChange: function (e) { set({ model: e.target.value }) } }),
           ] : null)),
       (draft.harness || 'dsh') === 'dsh'
@@ -2571,7 +2571,7 @@ function RunAgentsPanel(props) {
       h('div', { className: 'wfo-row' },
         h(Select, { className: 'wfo-grow', value: showCustom ? '__custom__' : curModel, onChange: onModelChange, options: modelOptions }),
         showCustom ? [
-          h(Input, { key: 'p', placeholder: 'Provider（如 tokenbank）', style: { width: 150 }, value: snap.provider || '', onChange: function (e) { setSnapshot({ provider: e.target.value }) } }),
+          h(Input, { key: 'p', placeholder: 'Provider（如 openai）', style: { width: 150 }, value: snap.provider || '', onChange: function (e) { setSnapshot({ provider: e.target.value }) } }),
           h(Input, { key: 'm', placeholder: '模型 ID', style: { width: 190 }, value: snap.model || '', onChange: function (e) { setSnapshot({ model: e.target.value }) } }),
         ] : null)),
     (snap.harness || 'dsh') === 'dsh'
